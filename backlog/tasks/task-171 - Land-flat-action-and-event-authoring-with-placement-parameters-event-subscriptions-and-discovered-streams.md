@@ -3,10 +3,10 @@ id: TASK-171
 title: >-
   Land flat @action and @event authoring with placement decorators, event
   subscriptions and discovered streams
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-04T02:18:45Z'
-updated_date: '2026-12-04T13:31:25Z'
+updated_date: '2026-12-04 15:53'
 labels: []
 dependencies:
   - TASK-141
@@ -14,8 +14,8 @@ references:
   - >-
     backlog/decisions/decision-87 -
     One-action-decorator-declared-events-and-flat-explicit-Plugin-registration.md
-  - https://github.com/Archont561/qgis-sdk/issues/241
-  - https://github.com/Archont561/qgis-sdk/issues/242
+  - 'https://github.com/Archont561/qgis-sdk/issues/241'
+  - 'https://github.com/Archont561/qgis-sdk/issues/242'
 priority: high
 type: feature
 ordinal: 171000
@@ -29,7 +29,7 @@ Implements decision-87: the owner-proposed authoring shape - metadata-only decor
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Bare @action and @event attach metadata only; QgisSdkPlugin(actions=[], providers=[...]) registers flat and explicit, with events, surfaces and schemas imported as contracts rather than registered; duplicate ids, double registration and cross-plugin leakage are rejected atomically; include() and sub-app scoping are removed and two plugin instances stay isolated.
+- [x] #1 Bare @action and @event attach metadata only; QgisSdkPlugin(actions=[], providers=[...]) registers flat and explicit, with events, surfaces and schemas imported as contracts rather than registered; duplicate ids, double registration and cross-plugin leakage are rejected atomically; include() and sub-app scoping are removed and two plugin instances stay isolated.
 - [ ] #2 Placement is standalone metadata: @menu(path), @toolbar(icon=, text=) and @shortcut(keys) are metadata-only decorators stacked on an @action function, repeatable for a second place and validating only their own arguments; the app resolver walks the explicitly listed actions, refuses placement metadata on anything that is not a listed action at construction, and constructs a QgisSdkAction() per placed action that the host renders as the menu entry, toolbar button and key sequence; the menu=, toolbar= and shortcut= action parameters are removed with a migration note, and decoration creates no QAction.
 - [ ] #3 UI and actions are separate: surfaces are standalone Dialog/Dock classes with no constructor registration - imported and opened through ctx.ui.show(Class), which instantiates the declared assembly or the Manim build at open and returns the instance, ctx.ui.show also accepts a built tree for an ephemeral window, the @action-on-a-Dialog/Dock-class form is removed, and add_surface() and any surfaces list stay removed.
 - [ ] #4 @event declares only an id and a payload Schema subclass; actions subscribe through a standalone @on(event class) decorator stacked on the @action, replacing the on= parameter, and dispatch happens through ctx.emit(event instance) with no id lookup and no events list; event contracts reach describe through these subscriptions of registered actions with payload schemas read off the classes; the dispatched event instance carries the payload and reaches the action as a parameter annotated with the event class - event.layer_id reads the fields directly - while an annotation that does not match the declared payload fails at construction and an action declaring no event parameter runs bare; ordering, partial failure and repeated dispatch are defined under ResourceScope with tests covering BaseException interleaving so no subscriber is stranded.
