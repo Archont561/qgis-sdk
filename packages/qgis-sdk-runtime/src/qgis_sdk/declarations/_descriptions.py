@@ -90,6 +90,43 @@ class ActionDescription:
 
 
 @dataclass(frozen=True)
+class ToolbarPlacement:
+    """One toolbar button an action is placed on (decision-87).
+
+    Attributes:
+        icon: The icon's file name, or ``None`` for a button with no icon.
+        text: The button's label, or ``None`` to use the action's own title.
+    """
+
+    icon: str | None = None
+    text: str | None = None
+
+
+@dataclass(frozen=True)
+class QgisSdkAction:
+    """One listed action and the places the host renders it (decision-87).
+
+    The constructor builds one of these per placed action from the
+    application's explicit ``actions=`` list; decoration itself creates no
+    Qt object. The host reads the places and renders the menu entry,
+    toolbar button and key sequence when the plugin starts.
+
+    Attributes:
+        id: The identifier the action is invoked by.
+        title: The label a host shows for it.
+        menus: The menu paths the entry appears under, in declaration order.
+        toolbars: The toolbar buttons for the entry, in declaration order.
+        shortcuts: The key sequences that trigger the entry, in order.
+    """
+
+    id: str
+    title: str
+    menus: tuple[str, ...] = ()
+    toolbars: tuple[ToolbarPlacement, ...] = ()
+    shortcuts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class StreamDescription:
     """Serializable stream structure: a request in, declared event kinds out.
 
