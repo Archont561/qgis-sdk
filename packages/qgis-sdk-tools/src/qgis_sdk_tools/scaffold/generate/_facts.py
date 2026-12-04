@@ -82,6 +82,7 @@ app.add_surface(PingDialog)
 """
 UI_ACTION = '''
 
+@menu("Plugins/{title}")
 @toolbar(text="{title}")
 @app.action(id="open_ping", title="Open ping")
 def open_ping(ctx: PluginContext) -> None:
@@ -103,11 +104,9 @@ the module stays importable by the pure tests, ``describe_bindings`` and
 
 from __future__ import annotations
 
-from qgis_sdk import menu
 from qgis_sdk.ui import Button, Dialog, Form, LogView, Number, on
 
 
-@menu("Plugins/{title}")
 class PingDialog(Dialog):
     """Ask for a number and show what the ``ping`` action answers."""
 

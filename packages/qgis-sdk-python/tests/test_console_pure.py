@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
-from qgis_sdk import QgisSdkPlugin, describe, menu
+from qgis_sdk import QgisSdkPlugin, describe
 from qgis_sdk.bindings import describe_bindings
 from qgis_sdk.console import (
     ConsoleSession,
@@ -56,7 +56,6 @@ class Recording:
         self.messages.append(message)
 
 
-@menu("Plugins/Field tools")
 class BufferDialog(Dialog):
     title = "Buffer a layer"
 

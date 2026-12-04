@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from qgis_sdk.declarations import (
     QgisSdkAction,
     QgisSdkDeclarationError,
+    bindings_of,
     derive_title,
     register_describer,
     register_predicate_describer,
@@ -14,7 +15,7 @@ from qgis_sdk.declarations import (
 from qgis_sdk.declarations._describe import describe_lowered_plugin
 from qgis_sdk.declarations._plugin import plugin
 
-from ._placement import resolve_placed_actions
+from ._placement import refuse_stray_placement, resolve_placed_actions
 from ._plugin import (
     ActionRegistry,
     S,
@@ -130,6 +131,11 @@ class _QgisSdkPluginMixin1:
 
         if not is_surface_class(surface):
             raise QgisSdkDeclarationError("surfaces must be Dialog/Dock subclasses")
+        if bindings_of(surface):
+            raise QgisSdkDeclarationError(
+                f"{surface.__name__}: placement metadata sits on a surface; "
+                "stack it on an action that opens the surface (decision-87)"
+            )
         self._surfaces.append(surface)
 
     def add_provider(self, provider: Provider) -> None:
@@ -195,7 +201,7 @@ class QgisSdkPlugin(_QgisSdkPluginMixin1, _QgisSdkPluginMixin2, ActionRegistry):
         #: it for the paths a declaration names (a toolbar icon lives beside
         #: the plugin, not beside the runtime) - `qgis_sdk.app.run` fills it.
         self.module = module if isinstance(module, str) else None
-        _start_declarations(self, actions, providers)
+        _start_declarations(self, actions, providers, module)
 
     @property
     def placed_actions(self) -> tuple[QgisSdkAction, ...]:
@@ -208,13 +214,16 @@ class QgisSdkPlugin(_QgisSdkPluginMixin1, _QgisSdkPluginMixin2, ActionRegistry):
         return resolve_placed_actions(self._actions)
 
 
-def _start_declarations(self: QgisSdkPlugin, actions: Any, providers: Any) -> None:
+def _start_declarations(
+    self: QgisSdkPlugin, actions: Any, providers: Any, module: str | None
+) -> None:
     """The declaration fields and constructor lists, once the base is up.
 
     Args:
         self: The application being constructed.
         actions: The ``actions=`` sequence, or ``None`` for none.
         providers: The ``providers=`` sequence, or ``None`` for none.
+        module: The declaring module's name, for the placement refusal.
     """
     self._surfaces: list[type[Surface]] = []
     initial_plugin_fields(self)
@@ -222,6 +231,7 @@ def _start_declarations(self: QgisSdkPlugin, actions: Any, providers: Any) -> No
         collect_declared_actions(self, actions)
     if providers is not None:
         collect_declared_providers(self, providers)
+    refuse_stray_placement(module, self._actions)
 
 
 def _declaring_module() -> str | None:

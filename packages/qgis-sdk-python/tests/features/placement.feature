@@ -23,3 +23,13 @@ Feature: Placement is standalone metadata the application resolves at constructi
   Scenario: The action registry takes no placement parameters
     When an application registers an action with a menu parameter
     Then the registration is refused
+
+  Scenario: Placement on an unlisted function is refused at construction
+    Given a generated module declaring an application and an orphan placed function
+    When the module is imported
+    Then the import is refused naming the function
+
+  Scenario: Placement on a surface is refused when the application takes it
+    Given a surface class carrying a menu declaration
+    When the application registers that surface
+    Then the registration is refused naming the surface

@@ -29,7 +29,6 @@ _CC_TEXT_1 = """
             from qgis_sdk.ui import Dialog
 
 
-            @menu("Plugins/Hosted tools")
             class PingDialog(Dialog):
                 def build(self):
                     raise AssertionError("never built without a GUI")
@@ -42,6 +41,7 @@ _CC_TEXT_1 = """
             def ping(ctx: PluginContext, value: int) -> int:
                 return value
 
+            @menu("Plugins/Hosted tools")
             @toolbar
             @app.action(id="open_ping", title="Open ping")
             def open_ping(ctx: PluginContext) -> None:
@@ -157,7 +157,7 @@ def test_a_bare_interpreter_places_no_binding_and_refuses_ui_by_name(
 ) -> None:
     held = host(f"{PACKAGE}.plugin:app")(None)
 
-    assert [entry.id for entry in held.bindings.entries] == ["ping_dialog", "open_ping"]
+    assert [entry.id for entry in held.bindings.entries] == ["open_ping"]
     assert held.surfaces is None
     assert held.desktop_bindings is None
     held.initGui()

@@ -20,7 +20,6 @@ components is what the host mounts, so this module imports in a pure test.
 
 from __future__ import annotations
 
-from qgis_sdk import menu
 from qgis_sdk.models import QgisSdkError, VectorLayerInfo
 from qgis_sdk.ui import (
     Button,
@@ -37,7 +36,6 @@ from qgis_sdk.ui import (
 )
 
 
-@menu("Plugins/Simple")
 class BufferDialog(Dialog):
     """Buffer a layer in a projected CRS, from a window instead of the page."""
 
@@ -60,7 +58,6 @@ class BufferDialog(Dialog):
         self.ctx.view.request_close()
 
 
-@menu("Plugins/Simple")
 class ResultsDock(Dock, area="right"):
     """What the plugin produced this session, and what it logged while doing so."""
 

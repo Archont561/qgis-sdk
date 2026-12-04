@@ -171,7 +171,7 @@ def _cc_test_surface_onl_p1(_s):
 
 def _cc_test_surface_onl_p2(_s):
     _s.desktop.initGui()
-    assert _s.desktop.runtime.actions == {}
+    assert list(_s.desktop.runtime.actions) == ["show_main"]
     _s.iface.menus["Plugins/Surface only"][0].trigger()
     (_s.main,) = _s.desktop.surfaces.dialogs
     _s.ctx = _s.main.surface.ctx
@@ -225,6 +225,7 @@ def _cc_test_surface_onl_p5(_s):
 
 
 _CC_TEXT_1 = """from qgis_sdk import QgisSdkPlugin, menu
+from qgis_sdk.core import PluginContext
 from qgis_sdk.ui import Button, Dialog, Text, on
 
 app = QgisSdkPlugin(id="surface_only_native")
@@ -236,13 +237,17 @@ class Detail(Dialog):
     close = Button(text="Close")
 
 @app.surface
-@menu("Plugins/Surface only")
 class Main(Dialog):
     show = Button(text="Show")
 
     @on(show).clicked
     def show_detail(self):
         self.ctx.ui.open(Detail, initial={"origin": "main"})
+
+@menu("Plugins/Surface only")
+@app.action(id="show_main", title="Show main")
+def show_main(ctx: PluginContext) -> None:
+    ctx.ui.open(Main)
 """
 _CC_TEXT_2 = """
 from qgis.PyQt.QtCore import QThread

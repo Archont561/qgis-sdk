@@ -59,8 +59,32 @@ class DesktopBindings:
         rig = EntryRig(self._iface.mainWindow(), action_class(), QIcon, QKeySequence)
         for entry in self._bindings.entries:
             self._install_entry(entry, rig)
+        self._install_dock_toggles(rig)
         for cls, toggle in self._toggles.items():
             self._surfaces.bind_toggle(cls, toggle)
+
+    def _install_dock_toggles(self, rig: EntryRig) -> None:
+        """A checkable toggle per registered dock, placed or not (decision-87).
+
+        The toggle is the dock's own affordance: every registered ``Dock``
+        gets one, and it reaches the menus, toolbars and shortcuts only
+        when a placement says so.
+
+        Args:
+            rig: The Qt classes and parent window to build against.
+        """
+        for surface in self._bindings.surfaces:
+            if surface.surface.kind != "dock" or surface.cls in self._toggles:
+                continue
+            action = rig.action_class(action_text(surface), rig.parent)
+            action.setObjectName(f"{self._plugin_id}.{surface.id}")
+            action.setCheckable(True)
+            action.toggled.connect(
+                lambda checked, cls=surface.cls: self._surfaces.toggle(
+                    cls, bool(checked)
+                )
+            )
+            self._toggles[surface.cls] = action
 
     def _install_entry(self, entry, rig: EntryRig) -> None:
         """One action: its label, dock/trigger connection and every placement."""

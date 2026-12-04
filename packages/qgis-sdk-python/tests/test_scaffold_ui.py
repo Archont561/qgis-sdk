@@ -118,7 +118,7 @@ def test_the_plugin_lists_the_surface_and_binds_the_opening_action() -> None:
     assert "app.add_surface(PingDialog)" in plugin_module
     assert '@toolbar(text="Demo Tools")' in plugin_module
     assert "ctx.ui.open(PingDialog" in plugin_module
-    assert '@menu("Plugins/Demo Tools")' in ui_module
+    assert '@menu("Plugins/Demo Tools")' in plugin_module
     assert "class PingDialog(Dialog):" in ui_module
     # The declarative form (TASK-108 AC #1): components on the class, a Form
     # over the action, ``@on(component)``; no ``build()`` and no Qt at all.
