@@ -92,8 +92,8 @@ def test_a_capture_holds_only_the_plugin_that_made_it(
     two_plugins: tuple[SurfaceHost, SurfaceHost], tmp_path: Path
 ):
     alpha, beta = two_plugins
-    alpha.open(AlphaDialog)
-    beta.open(BetaDialog)
+    alpha.show(AlphaDialog)
+    beta.show(BetaDialog)
     result = Snapshots(tmp_path)(alpha.snapshot("alpha_dialog")[0])
 
     ids = _ids(result.capture.tree["nodes"])
@@ -106,8 +106,8 @@ def test_a_host_refuses_the_id_the_other_plugin_owns(
     two_plugins: tuple[SurfaceHost, SurfaceHost],
 ):
     alpha, beta = two_plugins
-    alpha.open(AlphaDialog)
-    beta.open(BetaDialog)
+    alpha.show(AlphaDialog)
+    beta.show(BetaDialog)
 
     with pytest.raises(QgisSdkUiError, match="no open surface named 'beta_dialog'"):
         alpha.snapshot("beta_dialog")
@@ -117,7 +117,7 @@ def test_an_approved_surface_passes_and_a_moved_one_fails(
     two_plugins: tuple[SurfaceHost, SurfaceHost], tmp_path: Path
 ):
     alpha, _ = two_plugins
-    alpha.open(AlphaDialog)
+    alpha.show(AlphaDialog)
     Snapshots(tmp_path)(alpha.snapshot("alpha_dialog")[0]).approve()
 
     unchanged = Snapshots(tmp_path)

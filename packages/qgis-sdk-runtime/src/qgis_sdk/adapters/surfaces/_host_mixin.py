@@ -12,7 +12,7 @@ from qgis_sdk.core import PluginContext, PluginRuntime, UiServices
 from qgis_sdk.models import QgisSdkError, QgisSdkUiError
 from qgis_sdk.ui.actions import ViewActions
 from qgis_sdk.ui.streams import ViewStreams
-from qgis_sdk.ui.surfaces import Surface, describe_surface
+from qgis_sdk.ui.surfaces import Dialog, Surface, describe_surface, is_surface_class
 
 from ._entries import OpenDialog, OpenDock, chosen_surfaces, dock_visible_setting
 
@@ -83,19 +83,32 @@ class SurfaceHostMixin1:
 
     # -- ctx.ui --------------------------------------------------------------------
 
-    def open(
-        self, surface: type, *, initial: Mapping[str, object] | None = None
+    def show(
+        self, target: object, *, initial: Mapping[str, object] | None = None
     ) -> Surface:
-        """Show ``surface``: a new dialog, or the one dock made visible."""
+        """Show ``target``: a surface class, or a built tree's window."""
         _runtime, context = self._require_attached()
         context.scope.ensure_open()
-        bound = self._registered(surface)
+        if not is_surface_class(target):
+            return self._show_ephemeral(target)
+        bound = self._registered(target)
         if bound.surface.kind == "dock":
             dock = self._ensure_dock(bound, initial)
             dock.widget.show()
             dock.widget.raise_()
             return dock.surface
         return self._open_dialog(bound, initial).surface
+
+    def _show_ephemeral(self, node: Any) -> Surface:
+        """Window ``node`` once, as a dialog nothing declared (decision-87)."""
+        title = str(getattr(node, "name", type(node).__name__))
+        wrapper = type(
+            "_EphemeralWindow",
+            (Dialog,),
+            {"title": title, "build": lambda self: node},
+        )
+        bound = BoundSurface(describe_surface(wrapper), cls=wrapper)
+        return self._open_dialog(bound, None).surface
 
     def toggle(self, surface: type, visible: bool) -> None:
         """Show or hide a dock from its checkable binding."""

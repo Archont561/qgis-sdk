@@ -35,7 +35,7 @@ _CC_TEXT_1 = """
 
 
             app = QgisSdkPlugin(id="hosted", title="Hosted tools")
-            app.add_surface(PingDialog)
+            app.surface(PingDialog)
 
             @app.action(id="ping", title="Ping")
             def ping(ctx: PluginContext, value: int) -> int:
@@ -45,7 +45,7 @@ _CC_TEXT_1 = """
             @toolbar
             @app.action(id="open_ping", title="Open ping")
             def open_ping(ctx: PluginContext) -> None:
-                ctx.ui.open(PingDialog)
+                ctx.ui.show(PingDialog)
 
             @app.action(id="layers", title="Layers")
             def layers(ctx: PluginContext) -> list[str]:

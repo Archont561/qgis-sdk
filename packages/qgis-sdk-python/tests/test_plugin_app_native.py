@@ -242,12 +242,12 @@ class Main(Dialog):
 
     @on(show).clicked
     def show_detail(self):
-        self.ctx.ui.open(Detail, initial={"origin": "main"})
+        self.ctx.ui.show(Detail, initial={"origin": "main"})
 
 @menu("Plugins/Surface only")
 @app.action(id="show_main", title="Show main")
 def show_main(ctx: PluginContext) -> None:
-    ctx.ui.open(Main)
+    ctx.ui.show(Main)
 """
 _CC_TEXT_2 = """
 from qgis.PyQt.QtCore import QThread
@@ -277,7 +277,7 @@ app.add_provider(Provider(id="application_{name}", title="{name}"))
 @app.action(id="show", title="Show")
 def show(ctx: PluginContext) -> None:
     calls.append(QThread.currentThread() == QApplication.instance().thread())
-    ctx.ui.open(Report)
+    ctx.ui.show(Report)
 
 """
 

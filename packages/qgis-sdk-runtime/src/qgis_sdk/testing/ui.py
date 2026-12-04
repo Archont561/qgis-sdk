@@ -1,7 +1,7 @@
 """Fakes for the UI contracts, and a way to build a surface without Qt.
 
 ``FakeUi`` is what a pure test hands a ``PluginContext`` as ``ui``: an action
-that calls ``ctx.ui.open(BufferDialog, initial={...})`` is observed as
+that calls ``ctx.ui.show(BufferDialog, initial={...})`` is observed as
 one :class:`OpenedSurface` record, and nothing is built - ``build()`` is the
 author's Qt code and runs only under a host. Given the application, the fake
 also refuses a surface it does not register, exactly as the Desktop does.
@@ -124,14 +124,14 @@ __all__ = [
 
 @dataclass(frozen=True, slots=True)
 class OpenedSurface:
-    """One ``ctx.ui.open`` call the fake recorded.
+    """One ``ctx.ui.show`` call the fake recorded.
 
     Attributes:
-        surface: The surface class the plugin asked for.
+        surface: The surface class or built tree the plugin showed.
         initial: What the instance was handed as ``self.initial``.
     """
 
-    surface: type
+    surface: object
     initial: Mapping[str, object]
 
     @property
@@ -140,7 +140,7 @@ class OpenedSurface:
 
 
 class FakeUi:
-    """Record ``open`` calls; refuse unregistered surfaces when a plugin is known."""
+    """Record ``show`` calls; refuse unregistered surfaces when a plugin is known."""
 
     def __init__(
         self, scope: ResourceScope, *, app: QgisSdkPlugin | None = None
@@ -160,30 +160,27 @@ class FakeUi:
         """Every recorded opening, oldest first."""
         return tuple(self._opened)
 
-    def open(
-        self, surface: type, *, initial: Mapping[str, object] | None = None
+    def show(
+        self, target: object, *, initial: Mapping[str, object] | None = None
     ) -> OpenedSurface:
-        """Record the opening and answer the surface instance the test gets.
+        """Record the opening and answer what the test gets.
 
         Args:
-            surface: The surface class the plugin asked for.
+            target: The surface class or built tree the plugin showed.
             initial: What the instance is handed as ``self.initial``.
         """
         self._scope.ensure_open()
-        if not is_surface_class(surface):
-            name = getattr(surface, "__name__", repr(surface))
-            raise QgisSdkUiError(f"{name} is not a Dialog/Dock subclass")
-        if self._app is not None:
+        if is_surface_class(target) and self._app is not None:
             from qgis_sdk.bindings import describe_bindings
 
             if all(
-                bound.cls is not surface
+                bound.cls is not target
                 for bound in describe_bindings(self._app).surfaces
             ):
                 raise QgisSdkUiError(
-                    f"{surface.__name__} is not registered: use app.add_surface(...)"
+                    f"{target.__name__} is not registered: use app.surface(...)"
                 )
-        record = OpenedSurface(surface, MappingProxyType(dict(initial or {})))
+        record = OpenedSurface(target, MappingProxyType(dict(initial or {})))
         self._opened.append(record)
         return record
 

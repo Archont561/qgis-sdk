@@ -152,7 +152,7 @@ class DesktopBindings:
         if runtime is None:
             raise QgisSdkUiError(f"{self._title}: the plugin is not running")
         if isinstance(entry, BoundSurface):
-            return self._surfaces.open(entry.cls)
+            return self._surfaces.show(entry.cls)
         if entry.takes_inputs:
             message = (
                 f"{entry.id} takes inputs; open a surface that collects them "

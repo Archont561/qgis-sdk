@@ -134,7 +134,7 @@
 			"reason": "How-to over the 700 budget; trim to a single task is scheduled. The allowance may only fall."
 		},
 		"python/desktop-bindings-and-native-surfaces.mdx": {
-			"words": 2814,
+			"words": 2807,
 			"reason": "Answers four needs at once (tutorial, how-to, reference, explanation); catalogue converted to TypeTable (TASK-170 AC 5/7). The split into single-kind pages is scheduled. The allowance may only fall."
 		},
 		"python/desktop-host-host-and-the-project-manifest.mdx": {
@@ -174,7 +174,7 @@
 			"reason": "How-to over the 700 budget; trim to a single task is scheduled. The allowance may only fall."
 		},
 		"python/migration/next-minor.mdx": {
-			"words": 151
+			"words": 196
 		},
 		"python/migration/v0-1-experimental-policy.mdx": {
 			"words": 359
@@ -209,7 +209,7 @@
 			"reason": "Migration record for 0.7.0, a shipped release. A historical archive, not maintained prose; the allowance is the ratchet floor."
 		},
 		"python/migration/v0-8.mdx": {
-			"words": 1196,
+			"words": 1195,
 			"reason": "Migration record for 0.8.0, a shipped release. A historical archive, not maintained prose; the allowance is the ratchet floor."
 		},
 		"python/migration/v0-9.mdx": {

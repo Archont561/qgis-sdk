@@ -177,7 +177,7 @@ def test_plugin_description_includes_registered_surfaces_and_bindings() -> None:
         pass
 
     app = QgisSdkPlugin(id="sample", title="Sample")
-    app.add_surface(Window)
+    app.surface(Window)
 
     @toolbar(text="Run")
     @app.action(id="run", title="Run")

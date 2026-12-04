@@ -59,7 +59,7 @@ EXPORT_DIRECTORY_KEY = "export_directory"
 app = QgisSdkPlugin(id=PLUGIN_ID, title=TITLE)
 app.add_provider(algorithms.provider)
 for surface in surfaces.surfaces:
-    app.add_surface(surface)
+    app.surface(surface)
 
 
 @app.action(id="open_fixture", title="Open the fixture dataset")

@@ -169,7 +169,7 @@ def placed_surface() -> type:
 def register_surface(placed_surface: type) -> str:
     app = QgisSdkPlugin(id="placement.surface", title="Surface")
     try:
-        app.add_surface(placed_surface)
+        app.surface(placed_surface)
     except QgisSdkDeclarationError as error:
         return f"refused: {error}"
     return "registered"

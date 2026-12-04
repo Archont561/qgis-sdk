@@ -83,7 +83,7 @@ def host(qgis_app: Any) -> Iterator[SurfaceHost]:
 
 
 def test_a_dialog_capture_has_the_tree_the_png_and_the_roles(host: SurfaceHost):
-    host.open(BufferDialog)
+    host.show(BufferDialog)
     (capture,) = host.snapshot()
 
     tree = capture.tree
@@ -112,7 +112,7 @@ def test_a_dialog_capture_has_the_tree_the_png_and_the_roles(host: SurfaceHost):
 
 
 def test_the_screenshot_digest_matches_the_captured_png(host: SurfaceHost):
-    host.open(BufferDialog)
+    host.show(BufferDialog)
     (capture,) = host.snapshot()
     import hashlib
 
@@ -122,7 +122,7 @@ def test_the_screenshot_digest_matches_the_captured_png(host: SurfaceHost):
 
 
 def test_two_captures_of_an_unchanged_surface_are_byte_identical(host: SurfaceHost):
-    host.open(BufferDialog)
+    host.show(BufferDialog)
     (first,) = host.snapshot()
     (second,) = host.snapshot(screenshot=False)
     # The PNG is still deterministic, so the digest is compared too.
@@ -132,16 +132,16 @@ def test_two_captures_of_an_unchanged_surface_are_byte_identical(host: SurfaceHo
 
 
 def test_an_unknown_surface_id_is_refused(host: SurfaceHost):
-    host.open(BufferDialog)
+    host.show(BufferDialog)
     with pytest.raises(QgisSdkUiError, match="no open surface named 'absent'"):
         host.snapshot("absent")
 
 
 def test_only_open_surfaces_are_captured(host: SurfaceHost):
-    host.open(BufferDialog)
+    host.show(BufferDialog)
     assert [capture.tree["surface"] for capture in host.snapshot()] == ["buffer_dialog"]
 
-    host.open(Panel)
+    host.show(Panel)
     assert sorted(capture.tree["surface"] for capture in host.snapshot()) == [
         "buffer_dialog",
         "panel",
@@ -193,7 +193,7 @@ def _node(nodes, wanted: str) -> dict[str, Any]:
 def test_the_tree_contains_no_widget_from_outside_the_surface(host: SurfaceHost):
     outside = QWidget()
     outside.setObjectName("outside")
-    host.open(BufferDialog)
+    host.show(BufferDialog)
     (capture,) = host.snapshot()
     assert "outside" not in _ids(capture.tree["nodes"])
     outside.deleteLater()

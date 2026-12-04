@@ -105,7 +105,7 @@ def _cc_test_a_widget_su_p4(_s):
 
 def _a_widget_surface_opens_phase1(LegacyDialog, host, runtime, seen):
     try:
-        opened = host.open(LegacyDialog)
+        opened = host.show(LegacyDialog)
         assert isinstance(opened, LegacyDialog)
         assert opened.ctx is seen[0]
         assert opened.ctx.has("log") is True

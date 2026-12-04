@@ -85,22 +85,23 @@ class ViewControl(Protocol):
 
 
 class Ui(Protocol):
-    """Open one of the plugin's registered surfaces (decision-55).
+    """The one opener: a surface class or a built tree (decision-87).
 
-    ``surface`` is a ``Dialog``/``Dock`` subclass listed in the plugin's
-    ``surfaces = [...]``; ``initial`` is handed to the instance as
-    ``self.initial`` before ``build()``. The Desktop host shows the window
-    and returns the surface instance; the fake records the request; a host
-    without a GUI does not provide the capability at all.
+    ``target`` is a ``Dialog``/``Dock`` subclass the application declared
+    with its surface decorator, or a built tree windowed as an ephemeral
+    window; ``initial`` is handed to the instance as ``self.initial``
+    before ``build()``. The Desktop host shows the window and returns the
+    surface instance; the fake records the request; a host without a GUI
+    does not provide the capability at all.
     """
 
-    def open(
-        self, surface: type, *, initial: Mapping[str, object] | None = None
+    def show(
+        self, target: object, *, initial: Mapping[str, object] | None = None
     ) -> object:
-        """Show one registered surface and answer its instance.
+        """Show a surface class or a built tree and answer its instance.
 
         Args:
-            surface: The ``Dialog`` or ``Dock`` subclass to open.
+            target: The ``Dialog``/``Dock`` subclass or the built tree.
             initial: What to hand the instance as ``self.initial``.
         """
         ...

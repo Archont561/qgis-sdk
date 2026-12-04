@@ -69,8 +69,8 @@ class LayerPanel(Dialog):
 
 
 tools = QgisSdkPlugin(id="field_tools", title="Field tools")
-tools.add_surface(BufferDialog)
-tools.add_surface(LayerPanel)
+tools.surface(BufferDialog)
+tools.surface(LayerPanel)
 
 
 @tools.action(id="count", title="Count")
@@ -102,12 +102,12 @@ tools.add_provider(counter_provider)
 
 
 class FakeSurfaces:
-    """``SurfaceHost.open`` as the console reaches it: records, opens nothing."""
+    """``SurfaceHost.show`` as the console reaches it: records, opens nothing."""
 
     def __init__(self) -> None:
         self.opened: list[type] = []
 
-    def open(self, surface: type, *, initial: object = None) -> object:
+    def show(self, surface: type, *, initial: object = None) -> object:
         self.opened.append(surface)
         return surface()
 
