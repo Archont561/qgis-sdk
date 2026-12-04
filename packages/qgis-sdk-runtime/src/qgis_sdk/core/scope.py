@@ -8,11 +8,20 @@ from dataclasses import dataclass
 from qgis_sdk.models import QgisSdkScopeClosedError
 
 
-def _attempt_cleanup(cleanup: Callable[[], None], failures: list[Exception]) -> None:
-    """Continue releasing siblings even when a cleanup fails."""
+def _attempt_cleanup(
+    cleanup: Callable[[], None], failures: list[BaseException]
+) -> None:
+    """Continue releasing siblings even when a cleanup fails.
+
+    Args:
+        cleanup: One child close or ``on_close`` callback.
+        failures: Collects every failure, ``Exception`` or a cancellation
+            ``BaseException``, so the scope can attempt everything before
+            anything propagates (issue #241).
+    """
     try:
         cleanup()
-    except Exception as error:  # noqa: BLE001 - collect all cleanup failures
+    except BaseException as error:  # noqa: BLE001 - never strand a sibling
         failures.append(error)
 
 
@@ -139,18 +148,30 @@ class ResourceScope:
                 resume()
 
     def close(self) -> None:
-        """Close once; the owner, not an author handler, calls this."""
+        """Close once; the owner, not an author handler, calls this.
+
+        Every child and callback is attempted even when one raises a
+        ``BaseException`` (issue #241); only then do the failures
+        propagate - a lone cancellation as itself, otherwise a group.
+        """
         if self._closed:
             return
         self._closed = True
         if self._parent is not None:
             self._parent._children.pop(self, None)
             self._parent = None
-        failures: list[Exception] = []
+        failures: list[BaseException] = []
         for child in reversed(tuple(self._children)):
             _attempt_cleanup(child.close, failures)
         while self._callbacks:
             _attempt_cleanup(self._callbacks.pop(), failures)
         self._quiescers.clear()
+        if len(failures) == 1 and not isinstance(failures[0], Exception):
+            raise failures[0]
         if failures:
-            raise ExceptionGroup("Scope cleanup failed", failures)
+            group = (
+                ExceptionGroup
+                if all(isinstance(failure, Exception) for failure in failures)
+                else BaseExceptionGroup
+            )
+            raise group("Scope cleanup failed", failures)

@@ -84,3 +84,54 @@ def test_failed_cleanup_cannot_prevent_remaining_callbacks(
     scope.close()
     assert attempted == list(reversed(range(7)))
     assert scope.closed
+
+
+def test_a_cancelled_cleanup_still_releases_the_rest() -> None:
+    """Issue #241: a BaseException must not strand later callbacks."""
+    released: list[str] = []
+    scope = ResourceScope()
+    scope.on_close(lambda: released.append("released"))
+
+    def interrupt() -> None:
+        raise KeyboardInterrupt("cleanup interrupted")
+
+    scope.on_close(interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        scope.close()
+    assert released == ["released"]
+    scope.close()
+
+
+def test_mixed_cleanup_failures_group_as_a_base_exception_group() -> None:
+    scope = ResourceScope()
+
+    def explode() -> None:
+        raise ValueError("boom")
+
+    def interrupt() -> None:
+        raise KeyboardInterrupt("interrupted")
+
+    scope.on_close(explode)
+    scope.on_close(interrupt)
+    with pytest.raises(BaseExceptionGroup) as caught:
+        scope.close()
+    kinds = {type(error) for error in caught.value.exceptions}
+    assert kinds == {ValueError, KeyboardInterrupt}
+    scope.close()
+
+
+def test_a_child_scope_failure_does_not_strand_its_siblings() -> None:
+    released: list[str] = []
+    parent = ResourceScope()
+    sibling = parent.child()
+    sibling.on_close(lambda: released.append("sibling"))
+    failing = parent.child()
+
+    def interrupt() -> None:
+        raise KeyboardInterrupt("child interrupted")
+
+    failing.on_close(interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        parent.close()
+    assert released == ["sibling"]
+    parent.close()
