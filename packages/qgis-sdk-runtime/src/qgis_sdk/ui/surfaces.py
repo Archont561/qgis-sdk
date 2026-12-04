@@ -15,8 +15,8 @@ class the author writes and lists on the plugin::
         def build(self): ...
 
     app = QgisSdkPlugin(id="field_tools", title="Field tools")
-    app.add_surface(BufferDialog)
-    app.add_surface(LayerPanel)
+    app.surface(BufferDialog)
+    app.surface(LayerPanel)
 
 Nothing here imports Qt. The base classes carry metadata (``title``, the dock
 ``area``) and the two hooks the host calls: ``build()`` once the instance has
@@ -25,7 +25,7 @@ and ``on_close()`` when the window goes away. A ``Dialog`` is a fresh instance
 per opening; a ``Dock`` is one instance per runtime, toggled, with its
 visibility remembered in the plugin's settings. How the window is placed is
 the host's business (:mod:`qgis_sdk.adapters.surfaces`); how it is reached is
-a binding (:mod:`qgis_sdk.bindings`) or ``ctx.ui.open(Surface)``.
+a binding (:mod:`qgis_sdk.bindings`) or ``ctx.ui.show(Surface)``.
 """
 
 from __future__ import annotations
@@ -132,7 +132,7 @@ attach_describe(Surface)
 
 
 class Dialog(Surface):
-    """A window opened fresh every time: by a binding or by ``ctx.ui.open``.
+    """A window opened fresh every time: by a binding or by ``ctx.ui.show``.
 
     Attributes:
         modal: Whether the window blocks the one that opened it.

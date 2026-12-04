@@ -113,19 +113,17 @@ class _QgisSdkPluginMixin1:
         return register_declared_job(self, function, key, id, title)
 
     def surface(self, surface: type[S]) -> type[S]:
-        """Register a Dialog or Dock class without replacing it.
+        """Declare a Dialog or Dock class as this application's surface.
 
         Args:
-            surface: The Dialog or Dock class to register.
-        """
-        self.add_surface(surface)
-        return surface
+            surface: The Dialog or Dock class to declare.
 
-    def add_surface(self, surface: type[Surface]) -> None:
-        """Register a Dialog or Dock class.
+        Returns:
+            The class, unchanged, so the call reads as a decorator.
 
-        Args:
-            surface: The Dialog or Dock class to register.
+        Raises:
+            QgisSdkDeclarationError: The class is not a surface, or it
+                carries placement metadata (decision-87).
         """
         from qgis_sdk.ui.surfaces import is_surface_class
 
@@ -137,6 +135,7 @@ class _QgisSdkPluginMixin1:
                 "stack it on an action that opens the surface (decision-87)"
             )
         self._surfaces.append(surface)
+        return surface
 
     def add_provider(self, provider: Provider) -> None:
         """Register a Processing provider.

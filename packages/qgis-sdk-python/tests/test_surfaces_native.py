@@ -187,7 +187,7 @@ def build_context(iface: object) -> PluginContext:
 app = QgisSdkPlugin(id="surface_tools", title="Surface tools")
 app.context_factory = build_context
 for surface in (BufferDialog, LayerPanel, NoteDialog):
-    app.add_surface(surface)
+    app.surface(surface)
 
 @toolbar(icon="count.svg")
 @shortcut("Ctrl+Alt+K")
@@ -215,7 +215,7 @@ def buffer_selection(ctx: PluginContext, distance: float) -> str:
 @menu("Plugins/Surface tools")
 @app.action(id="open_buffer", title="Open buffer")
 def open_buffer(ctx: PluginContext) -> None:
-    ctx.ui.open(BufferDialog, initial={"distance": 5})
+    ctx.ui.show(BufferDialog, initial={"distance": 5})
 
 @app.action(id="notify", title="Notify")
 def notify(ctx: PluginContext) -> None:
@@ -589,7 +589,7 @@ def test_build_may_return_a_catalogue_component_which_the_host_mounts(
     from qgis.PyQt.QtWidgets import QLineEdit
 
     _plugin_module, ui_module = modules
-    desktop.context.ui.open(ui_module.NoteDialog, initial={"note": "hello"})
+    desktop.context.ui.show(ui_module.NoteDialog, initial={"note": "hello"})
 
     (opened,) = desktop.surfaces.dialogs
     note = opened.surface.note
@@ -617,7 +617,7 @@ def test_ctx_ui_refuses_a_surface_the_plugin_does_not_list(desktop: Any) -> None
             return object()
 
     with pytest.raises(QgisSdkUiError, match="Stray is not registered"):
-        desktop.context.ui.open(Stray)
+        desktop.context.ui.show(Stray)
 
 
 def test_a_dock_is_one_instance_behind_a_checkable_toggle_with_remembered_visibility(
@@ -679,4 +679,4 @@ def test_unload_closes_open_dialogs_with_their_scopes(
     assert desktop.context.scope.closed
     assert isinstance(opened[0].surface.ctx, UiContext)
     with pytest.raises(QgisSdkUiError, match="only while the plugin runs"):
-        desktop.surfaces.open(ui_module.BufferDialog)
+        desktop.surfaces.show(ui_module.BufferDialog)

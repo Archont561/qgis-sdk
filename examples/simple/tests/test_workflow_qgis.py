@@ -107,7 +107,7 @@ def test_the_native_dialog_and_a_direct_call_dispatch_the_same_handler(
 
     source = desktop.runtime.actions["open_fixture"]()
 
-    dialog = desktop.runtime.instance.ctx.ui.open(
+    dialog = desktop.runtime.instance.ctx.ui.show(
         BufferDialog, initial={"distance_metres": 250}
     )
     form: Form = dialog.form
@@ -138,7 +138,7 @@ def test_the_results_dock_is_the_catalogue_mounted_as_qgis_widgets(
     from qgis_sdk.ui import ui_snapshot
     from simple.surfaces import ResultsDock
 
-    dock = desktop.runtime.instance.ctx.ui.open(ResultsDock)
+    dock = desktop.runtime.instance.ctx.ui.show(ResultsDock)
     window = dock.results.widget.window()
     names = [node["objectName"] for node in _walk(ui_snapshot(window))]
     assert {

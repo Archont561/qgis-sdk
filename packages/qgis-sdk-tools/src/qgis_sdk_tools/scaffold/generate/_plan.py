@@ -308,7 +308,7 @@ action's declaration there too); see the `simple` example's `surfaces.py`
 for both forms and its `ResultsDock` for a `Dock` of containers, a
 `ResultTable` and a `LogView`. `@menu("Plugins/...")` and `@toolbar` stack
 on the no-input `open_ping` action, which puts it in the Plugins menu and
-on the toolbar and calls `self.ctx.ui.open(PingDialog, initial=...)`;
+on the toolbar and calls `self.ctx.ui.show(PingDialog, initial=...)`;
 `plugin.py` lists the class in `surfaces`. The method under
 `@on(ping).clicked` is connected to that window's copy of the button after
 `build()` and disconnected with the window; `@on("name")` targets an

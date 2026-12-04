@@ -218,7 +218,7 @@ def _capture(
         surfaces = plugin.surfaces
         if surfaces is None:  # pragma: no cover - a host without UI cannot be asked
             raise RuntimeError("this host exposes no surfaces")
-        surfaces.open(surface)
+        surfaces.show(surface)
         if request.open_only:
             _describe_open(surfaces, description, report)
             return

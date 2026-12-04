@@ -174,12 +174,12 @@ def make_app():
     @menu("Plugins/Native app")
     @app.action(id="greet", title="Greet")
     def greet(ctx: PluginContext) -> str:
-        ctx.ui.open(Greeting)
-        ctx.ui.open(Inspector)
+        ctx.ui.show(Greeting)
+        ctx.ui.show(Inspector)
         return "opened"
 
-    app.add_surface(Greeting)
-    app.add_surface(Inspector)
+    app.surface(Greeting)
+    app.surface(Inspector)
     app.jobs = {"echo": echo}
     return app
 

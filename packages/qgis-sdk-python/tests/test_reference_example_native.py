@@ -206,7 +206,7 @@ def _cc_test_the_page_an_p5(_s):
 
     # The native dialog for the same action, dispatched to the same handler.
     _s.surfaces_module = importlib.import_module(f"{PLUGIN}.surfaces")
-    _s.dialog = _s.desktop.context.ui.open(_s.surfaces_module.BufferDialog)
+    _s.dialog = _s.desktop.context.ui.show(_s.surfaces_module.BufferDialog)
     _s.dialog.form.field("layer_id").widget.setLayer(_s.source_layer)
     _s.dialog.form.field("distance_metres").widget.setValue(500.0)
     _s.dialog.form.field("working_crs").widget.setCrs(_s.web_output.crs())

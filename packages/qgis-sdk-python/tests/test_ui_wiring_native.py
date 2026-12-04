@@ -304,7 +304,7 @@ def test_on_over_a_catalogue_tree_fires_from_the_widgets_on_the_gui_thread(
     host: tuple[SurfaceHost, WiredPlugin], qgis_app: Any
 ) -> None:
     surfaces, _plugin = host
-    dialog = surfaces.open(BufferDialog)
+    dialog = surfaces.show(BufferDialog)
     assert isinstance(dialog, BufferDialog)
     window = surfaces.dialogs[0].widget
 
@@ -330,7 +330,7 @@ def test_a_running_job_is_cancelled_when_the_dialog_closes(
     host: tuple[SurfaceHost, WiredPlugin], qgis_app: Any
 ) -> None:
     surfaces, plugin_instance = host
-    dialog = surfaces.open(BufferDialog)
+    dialog = surfaces.show(BufferDialog)
     assert isinstance(dialog, BufferDialog)
 
     handle = dialog.run("sum_slowly", a=1, b=2)
@@ -347,8 +347,8 @@ def test_a_declared_surface_opens_twice_without_sharing_a_widget(
     host: tuple[SurfaceHost, WiredPlugin], qgis_app: Any
 ) -> None:
     surfaces, _plugin = host
-    first = surfaces.open(Declared)
-    second = surfaces.open(Declared)
+    first = surfaces.show(Declared)
+    second = surfaces.show(Declared)
     assert isinstance(first, Declared) and isinstance(second, Declared)
     assert first.distance is not second.distance
     assert first.distance is not Declared.distance and not Declared.distance.mounted
@@ -376,7 +376,7 @@ def test_on_over_a_hand_built_qt_tree(
     host: tuple[SurfaceHost, WiredPlugin], qgis_app: Any
 ) -> None:
     surfaces, _plugin = host
-    surfaces.open(HandBuilt)
+    surfaces.show(HandBuilt)
     window = surfaces.dialogs[0].widget
 
     window.findChild(QDoubleSpinBox, "spin").setValue(1.5)
@@ -395,7 +395,7 @@ def test_on_over_a_designer_file_loaded_by_uic(
     host: tuple[SurfaceHost, WiredPlugin], qgis_app: Any
 ) -> None:
     surfaces, _plugin = host
-    surfaces.open(FromFile)
+    surfaces.show(FromFile)
     window = surfaces.dialogs[0].widget
     spin = window.findChild(QDoubleSpinBox, "distance")
     assert spin is not None
@@ -412,7 +412,7 @@ def test_subscribe_delivers_pushed_and_pulled_events_through_the_host_pump(
     host: tuple[SurfaceHost, WiredPlugin], qgis_app: Any
 ) -> None:
     surfaces, plugin_instance = host
-    watcher = surfaces.open(Watcher)
+    watcher = surfaces.show(Watcher)
     assert isinstance(watcher, Watcher)
 
     # The pulled stream is advanced by the host's timer.

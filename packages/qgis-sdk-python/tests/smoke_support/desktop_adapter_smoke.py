@@ -147,7 +147,7 @@ def build_context(iface: object) -> PluginContext:
 
 app = QgisSdkPlugin(id="{FIXTURE_ID}", title="{FIXTURE_TITLE}")
 app.context_factory = build_context
-app.add_surface(PingDialog)
+app.surface(PingDialog)
 
 @app.action(id="ping", title="Ping")
 def ping(ctx: PluginContext, value: int) -> int:
@@ -261,7 +261,7 @@ try:
     # The Form-built dialog: opened by the host, submitted through its button.
     from qgis.PyQt.QtWidgets import QPushButton
 
-    dialog = context.ui.open(module.PingDialog, initial={"value": request["ping_value"]})
+    dialog = context.ui.show(module.PingDialog, initial={"value": request["ping_value"]})
     window = dialog.form.widget.window()
     window.findChild(QPushButton, "buttons/run").click()
     payload["form_submitted"] = module.OBSERVED.get("form_result") == request["ping_value"]

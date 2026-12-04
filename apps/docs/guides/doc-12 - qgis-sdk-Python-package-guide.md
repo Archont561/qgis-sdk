@@ -989,11 +989,11 @@ agents read and the tests that drive a window find widgets by `objectName`.
 
 ## Desktop bindings and native surfaces
 
-A plugin reaches QGIS Desktop through bindings and registered native surfaces: a
-binding places an action or surface on the toolbar, under a menu or behind a
-shortcut, and a surface is a `Dialog` or `Dock` subclass. `@app.surface` registers
-and returns the class, so it stacks with bindings either way, and
-`app.add_surface(TheSurface)` registers one declared elsewhere.
+A plugin reaches QGIS Desktop through bindings and declared native surfaces: a
+binding places an action on the toolbar, under a menu or behind a shortcut, and
+a surface is a `Dialog` or `Dock` subclass. `@app.surface` declares the class in
+place and returns it, and `app.surface(TheSurface)` declares one imported
+elsewhere.
 
 ```python
 from qgis_sdk import QgisSdkPlugin, menu, shortcut, toolbar
@@ -1022,7 +1022,7 @@ class LayerPanel(Dock, area="left"):
 @shortcut("Ctrl+Alt+B")
 @app.action(id="open_buffer", title="Open buffer")
 def open_buffer(ctx: PluginContext) -> None:
-    ctx.ui.open(BufferDialog, initial={"layer_id": ctx.project.layer_ids()[0]})
+    ctx.ui.show(BufferDialog, initial={"layer_id": ctx.project.layer_ids()[0]})
 
 @app.action(id="buffer", title="Buffer")
 def buffer(ctx: PluginContext, layer_id: str, distance: float) -> str: ...
@@ -1072,7 +1072,7 @@ class Tools(Dialog):
     @on(inspect).clicked
     def show_details(self) -> None:
         algorithm = self.ctx.algorithms.describe("native:buffer")
-        self.ctx.ui.open(Details, initial={"algorithm": algorithm.id})
+        self.ctx.ui.show(Details, initial={"algorithm": algorithm.id})
 ```
 
 The host shares the plugin's service instances with each view rather than
@@ -1083,7 +1083,7 @@ plugin-level lifetime, so never use it for that view. Handlers and direct
 algorithm calls are synchronous on the GUI thread, so `UiContext` offloads
 nothing. `fake_ui_context` takes the same capabilities as keywords.
 
-**`ctx.ui.open` and `UiContext.actions`.** `ctx.ui.open(Surface, initial={...})`
+**`ctx.ui.show` and `UiContext.actions`.** `ctx.ui.show(Surface, initial={...})`
 opens a registered surface (an unlisted class is refused by name), and outside
 QGIS Desktop the absent `ui` service makes `ctx.ui` raise
 `QgisSdkUnsupportedCapabilityError`. Inside a surface, `self.ctx.actions.<id>(**values)`
@@ -1093,7 +1093,7 @@ that action still runs from the view is refused, so a double-click cannot submit
 twice. `ctx.actions.ids` and `ctx.actions.running("<id>")` are the introspection.
 
 **Testing without QGIS.** `FakeUi(scope, app=app)` stands in for the service:
-`ctx.ui.open(...)` records an `OpenedSurface` (`surface`, `initial`, `id`) and
+`ctx.ui.show(...)` records an `OpenedSurface` (`surface`, `initial`, `id`) and
 `FakeViewControl` records `request_close`. `qgis-sdk new --ui native` writes this
 shape with a passing starter test, and `qgis-sdk check` adds `UI002`-`UI004` and
 `ICON001` (an icon that is not a file under `<package>/icons/`). `build()` may
@@ -3686,7 +3686,7 @@ subclass bound to `Plugins/<Title>` declaratively - a `Number` (`form/value`),
 a `Form([value], action_id="ping")`, a `Button` (`buttons/ping`) and a `LogView`
 over `ctx.log` as class attributes, no `build()`, no Qt import. `@on(ping).clicked`
 submits and logs. `plugin.py` lists it (`surfaces = (PingDialog,)`) and binds a
-no-input `open_ping` action that calls `ctx.ui.open(PingDialog, initial={"value": 7})`,
+no-input `open_ping` action that calls `ctx.ui.show(PingDialog, initial={"value": 7})`,
 which the default `build()` seeds into `form/value`; a test runs that action
 under `FakeUi`. A `build()` returning any QWidget (plain PyQt, imported inside
 the method) is the escape hatch. Combines with `--algorithm` and `--web`; the
@@ -4899,6 +4899,11 @@ does not list in `actions=`, on a surface, or on a provider. Decoration still
 creates no QAction at import; the host builds the menus, toolbars and shortcuts
 when it starts.
 
+**The opener is renamed.** `ctx.ui.open(...)` becomes `ctx.ui.show(...)`, which
+also windows a built tree as an ephemeral window, and `app.add_surface(...)`
+becomes `app.surface(...)`; a surface class stays a `Dialog`/`Dock` imported
+and opened by an action, never an action itself.
+
 ## 0.2.0 migration notes
 
 `0.2.0` is the first release where the two packages carry different numbers: the
@@ -5777,7 +5782,7 @@ and turn each action or stream method into a module function registered with
 `ctx: PluginContext` argument and use `ctx` rather than `self.ctx`. Actions
 and streams need explicit IDs and titles; plugin metadata can default from the
 module, but explicit stable IDs are recommended. Register surfaces with
-`@app.surface` or `app.add_surface(...)` and providers with `app.add_provider(...)`;
+`@app.surface` or `app.surface(...)` and providers with `app.add_provider(...)`;
 compose other `QgisSdkPlugin` objects using `app.include(child)`. Change the manifest and bridge generation target from
 `module:Class` to `module:app`, and use `describe(app)` or `app.describe()`.
 `PluginRuntime`, `DesktopLifecycleAdapter`, `create_class_factory` and
@@ -5979,7 +5984,7 @@ removed.** See *Forms: an action's inputs as a window*.
   | `dialog = forms.render("buffer")`; `dialog.widget("layer_id")` | `form = Form.for_action(self.ctx, "buffer")` inside a `Dialog.build()`; `form.field("layer_id").widget` after mount |
   | `dialog.values()` | `form.values()` |
   | `forms.dispatch("buffer", values)` | `form.submit()` (or `self.ctx.actions.buffer(**values)`) |
-  | `forms.run("buffer")` (modal, `None` on cancel) | a `Dialog` subclass returning `Column([form, Button])`, opened by a binding or `ctx.ui.open`; add your own cancel `Button` calling `self.ctx.view.request_close()` |
+  | `forms.run("buffer")` (modal, `None` on cancel) | a `Dialog` subclass returning `Column([form, Button])`, opened by a binding or `ctx.ui.show`; add your own cancel `Button` calling `self.ctx.view.request_close()` |
 
   A form carries the view's authority, so `FileInput`/`DirectoryInput`
   fields, which the 0.6 dialog refused by name, now render and submit

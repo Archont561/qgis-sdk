@@ -318,7 +318,7 @@ def describe_bindings(app: QgisSdkPlugin) -> BindingsDescription:
     """Read the bound actions and registered surfaces of an application.
 
     Bindings never reach the wire. Only bound actions are reported, but every
-    registered surface is included: ``ctx.ui.open`` can reach them all.
+    registered surface is included: ``ctx.ui.show`` can reach them all.
 
     Args:
         app: The started application, whose class carries the bindings.

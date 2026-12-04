@@ -117,7 +117,7 @@ class BufferDialog(Dialog):
         return QLabel("distance")
 
 
-app.add_surface(BufferDialog)
+app.surface(BufferDialog)
 
 provider = Provider(id=PACKAGE_ID, title="Console tools")
 

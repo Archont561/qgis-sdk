@@ -78,7 +78,7 @@ UI_IMPORTS = """
 from .ui import PingDialog
 """
 UI_SURFACES = """
-app.add_surface(PingDialog)
+app.surface(PingDialog)
 """
 UI_ACTION = '''
 
@@ -87,7 +87,7 @@ UI_ACTION = '''
 @app.action(id="open_ping", title="Open ping")
 def open_ping(ctx: PluginContext) -> None:
     """A bound, no-input action: the toolbar button opens the dialog."""
-    ctx.ui.open(PingDialog, initial={{"value": 7}})
+    ctx.ui.show(PingDialog, initial={{"value": 7}})
 '''
 UI_MODULE = '''"""{title}: native surfaces, plain classes built in pure PyQt (decision-55).
 

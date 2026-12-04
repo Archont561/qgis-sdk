@@ -115,7 +115,7 @@ class _PluginHandleMixin1:
                 "QGIS (`qgis-sdk dev`, or the generated classFactory)"
             )
         self._ensure_gui_thread()
-        return host.open(entry.cls)
+        return host.show(entry.cls)
 
     def reload(self) -> str:
         """Unload and load this plugin again; only inside ``qgis-sdk dev``.

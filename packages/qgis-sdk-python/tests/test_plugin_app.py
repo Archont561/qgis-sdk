@@ -94,13 +94,13 @@ def test_fake_ui_enforces_application_surface_registration() -> None:
         pass
 
     app = QgisSdkPlugin(id="example", title="Example")
-    app.add_surface(Allowed)
+    app.surface(Allowed)
     scope = ResourceScope()
     ui = FakeUi(scope, app=app)
-    ui.open(Allowed, initial={"value": 1})
+    ui.show(Allowed, initial={"value": 1})
     assert ui.opened[0].surface is Allowed
     with pytest.raises(QgisSdkUiError, match="NotAllowed is not registered"):
-        ui.open(NotAllowed)
+        ui.show(NotAllowed)
     scope.close()
 
 

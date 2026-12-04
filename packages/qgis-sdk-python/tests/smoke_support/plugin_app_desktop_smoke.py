@@ -151,7 +151,7 @@ class Report(Dialog):
     def run_clicked(self):
         wire_results.append(self.ctx.actions.double(value=21))
         capability_results.append((self.ctx.desktop.iface, self.ctx.algorithms.describe("native:buffer").id, self.ctx.styles))
-        self.ctx.ui.open(Detail)
+        self.ctx.ui.show(Detail)
     def on_close(self):
         closed.append(True)
 
@@ -163,7 +163,7 @@ app.add_provider(Provider(id="applicationproofNAME", title="Application NAME"))
 @app.action(id="show", title="Show")
 def show(ctx: PluginContext) -> None:
     calls.append(QThread.currentThread() == QApplication.instance().thread())
-    ctx.ui.open(Report)
+    ctx.ui.show(Report)
 
 @app.action(id="double", title="Double")
 def double(ctx: PluginContext, value: int) -> int:

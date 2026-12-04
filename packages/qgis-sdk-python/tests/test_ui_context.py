@@ -1,4 +1,4 @@
-"""``ctx.ui.open`` under the fake and ``UiContext.actions`` without Qt (TASK-67 AC 3)."""
+"""``ctx.ui.show`` under the fake and ``UiContext.actions`` without Qt (TASK-67 AC 3)."""
 
 from __future__ import annotations
 
@@ -59,11 +59,11 @@ class FieldTools:
 
     @action
     def open_buffer(self) -> None:
-        self.ctx.ui.open(BufferDialog, initial={"distance": 5})
+        self.ctx.ui.show(BufferDialog, initial={"distance": 5})
 
     @action
     def open_unlisted(self) -> None:
-        self.ctx.ui.open(Unlisted)
+        self.ctx.ui.show(Unlisted)
 
     @action(id="buffer", title="Buffer")
     def buffer_selection(self, distance: float, note: str = "") -> str:
@@ -86,7 +86,7 @@ def ui(scope: ResourceScope) -> FakeUi:
     from qgis_sdk import QgisSdkPlugin
 
     app = QgisSdkPlugin(id="field_tools", title="Field tools")
-    app.add_surface(BufferDialog)
+    app.surface(BufferDialog)
     return FakeUi(scope, app=app)
 
 
@@ -114,7 +114,7 @@ def actions(runtime: PluginRuntime) -> ViewActions:
     return ViewActions(runtime, view_id="buffer_dialog")
 
 
-# -- ctx.ui.open ----------------------------------------------------------------------
+# -- ctx.ui.show ----------------------------------------------------------------------
 
 
 def test_an_action_opening_a_surface_is_recorded_by_the_fake(
@@ -150,7 +150,7 @@ def test_the_fake_ui_is_scope_guarded(scope: ResourceScope) -> None:
     scope.close()
 
     with pytest.raises(Exception, match="disposed"):
-        ui.open(BufferDialog)
+        ui.show(BufferDialog)
 
 
 # -- UiContext.actions ----------------------------------------------------------------
@@ -269,7 +269,7 @@ def test_surface_can_open_another_registered_surface_without_an_action(
 
         @on(open_detail).clicked
         def show_detail(self) -> None:
-            self.ctx.ui.open(Detail, initial={"item": "one"})
+            self.ctx.ui.show(Detail, initial={"item": "one"})
 
     ui = FakeUi(scope, app=app)
     built = build_surface(Main, fake_ui_context(scope, ui=ui))
@@ -278,7 +278,7 @@ def test_surface_can_open_another_registered_surface_without_an_action(
     assert ui.opened[0].surface is Detail
     assert dict(ui.opened[0].initial) == {"item": "one"}
     with pytest.raises(QgisSdkUiError, match="Unlisted is not registered"):
-        built.surface.ctx.ui.open(Unlisted)
+        built.surface.ctx.ui.show(Unlisted)
     assert len(ui.opened) == 1
 
 
