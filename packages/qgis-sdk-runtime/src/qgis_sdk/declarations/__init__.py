@@ -16,7 +16,9 @@ from qgis_sdk.declarations._descriptions import (
     ActionDescription,
     Description,
     PluginDescription,
+    QgisSdkAction,
     StreamDescription,
+    ToolbarPlacement,
     canonical_json,
 )
 from qgis_sdk.declarations._metadata import (
@@ -80,10 +82,12 @@ __all__ = [
     "Description",
     "Metadata",
     "PluginDescription",
+    "QgisSdkAction",
     "QgisSdkDeclarationError",
     "StreamDescription",
     "T",
     "ToolDescription",
+    "ToolbarPlacement",
     "attach_describe",
     "bindings_of",
     "canonical_json",

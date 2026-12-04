@@ -13,6 +13,7 @@ from qgis_sdk.declarations._metadata import (
     T,
     attach_describe,
     declare_class,
+    mark_class,
     method_metadata,
     validate_given,
 )
@@ -108,6 +109,60 @@ def plugin(
     if cls is None:
         return decorate_plugin
     return decorate_plugin(cls)
+
+
+EVENT_ATTRIBUTE = "__qgis_sdk_event__"
+
+
+def event(
+    cls: type[T] | None = None,
+    /,
+    *,
+    id: str | None = None,
+) -> Any:
+    """Attach event metadata to a payload class without registering it.
+
+    ``@event`` alone derives the id from the class name (``SelectionChanged``
+    becomes ``selection_changed``, the plain derivation a method id gets and
+    never a location hash); ``id=`` overrides it. The decorated class stays a
+    contract: the application constructor takes no events list, so an event
+    reaches the wire only through the subscriptions of registered actions
+    (decision-87).
+
+    Args:
+        cls: The payload class being decorated, when used bare.
+        id: The id to give the event, or ``None`` to derive it.
+
+    Returns:
+        The decorated class, or the decorator when called with arguments.
+    """
+    validate_given(id, None)
+
+    def decorate(target: type[T]) -> type[T]:
+        return _declare_event(target, id)
+
+    if cls is None:
+        return decorate
+    return decorate(cls)
+
+
+def _declare_event(target: type[T], id: str | None) -> type[T]:
+    """Stamp ``@event``'s marker on a payload class.
+
+    Args:
+        target: The class the decorator received.
+        id: The id the author passed, or ``None`` to derive it.
+
+    Returns:
+        The decorated class.
+
+    Raises:
+        QgisSdkDeclarationError: The target is not a class.
+    """
+    if not inspect.isclass(target):
+        raise QgisSdkDeclarationError("@event requires a class")
+    mark_class(target, EVENT_ATTRIBUTE, method_metadata(target, id, None), "@event")
+    return target
 
 
 BINDINGS_ATTRIBUTE = "__qgis_sdk_bindings__"

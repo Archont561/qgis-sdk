@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from qgis_sdk.declarations import (
+    QgisSdkAction,
     QgisSdkDeclarationError,
     derive_title,
     register_describer,
@@ -13,18 +14,17 @@ from qgis_sdk.declarations import (
 from qgis_sdk.declarations._describe import describe_lowered_plugin
 from qgis_sdk.declarations._plugin import plugin
 
+from ._placement import resolve_placed_actions
 from ._plugin import (
     ActionRegistry,
     S,
-    commit_inclusion,
-    include_cycle_free,
+    collect_declared_actions,
+    collect_declared_providers,
     initial_plugin_fields,
     lowered_handler,
     register_declared_job,
     validate_handler,
     validate_metadata,
-    validated_providers,
-    validated_surfaces,
 )
 
 if TYPE_CHECKING:
@@ -140,20 +140,6 @@ class _QgisSdkPluginMixin1:
         """
         self._providers.append(provider)
 
-    def include(self, child: QgisSdkPlugin) -> None:
-        """Snapshot another plugin's declarations into this plugin atomically.
-
-        Args:
-            child: The plugin to snapshot into this one.
-        """
-        members = include_cycle_free(self, child)
-        surfaces = validated_surfaces(self, child)
-        providers = validated_providers(self, child)
-        jobs = _merge_jobs(self.jobs, child.jobs)
-        self._extend(child._actions)
-        self._surfaces = surfaces
-        commit_inclusion(self, child, jobs, members, providers)
-
     def describe(self) -> PluginDescription:
         return describe_lowered_plugin(self._plugin_class())
 
@@ -181,12 +167,22 @@ class _QgisSdkPluginMixin2:
 class QgisSdkPlugin(_QgisSdkPluginMixin1, _QgisSdkPluginMixin2, ActionRegistry):
     """Collect functions explicitly and lower them to an SDK plugin class."""
 
-    def __init__(self, *, id: str | None = None, title: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        id: str | None = None,
+        title: str | None = None,
+        actions: Any = None,
+        providers: Any = None,
+    ) -> None:
         """Collect a plugin's declarations explicitly, deriving id and title.
 
         Args:
             id: The plugin id, or ``None`` to derive it from the declaring module.
             title: The plugin title, or ``None`` to derive it from the id.
+            actions: Bare ``@action`` functions to register, or ``None`` for
+                none; nothing registers until this constructor runs.
+            providers: Processing providers to register, or ``None`` for none.
         """
         module = _declaring_module()
         id = _plugin_id(id, module)
@@ -199,8 +195,33 @@ class QgisSdkPlugin(_QgisSdkPluginMixin1, _QgisSdkPluginMixin2, ActionRegistry):
         #: it for the paths a declaration names (a toolbar icon lives beside
         #: the plugin, not beside the runtime) - `qgis_sdk.app.run` fills it.
         self.module = module if isinstance(module, str) else None
-        self._surfaces: list[type[Surface]] = []
-        initial_plugin_fields(self)
+        _start_declarations(self, actions, providers)
+
+    @property
+    def placed_actions(self) -> tuple[QgisSdkAction, ...]:
+        """The renderable entry per listed action that carries placement.
+
+        Built from the application's explicit registrations - the constructor
+        lists and anything registered through the registry - so the host
+        renders every place an action was declared at (decision-87).
+        """
+        return resolve_placed_actions(self._actions)
+
+
+def _start_declarations(self: QgisSdkPlugin, actions: Any, providers: Any) -> None:
+    """The declaration fields and constructor lists, once the base is up.
+
+    Args:
+        self: The application being constructed.
+        actions: The ``actions=`` sequence, or ``None`` for none.
+        providers: The ``providers=`` sequence, or ``None`` for none.
+    """
+    self._surfaces: list[type[Surface]] = []
+    initial_plugin_fields(self)
+    if actions is not None:
+        collect_declared_actions(self, actions)
+    if providers is not None:
+        collect_declared_providers(self, providers)
 
 
 def _declaring_module() -> str | None:
@@ -245,29 +266,3 @@ register_predicate_describer(
 )
 
 
-def _merge_jobs(current: Any, incoming: Any) -> Any:
-    """Combine two plugins' job declarations, refusing a shared name or id.
-
-    Both sides are read through the same validation the runtime uses, so what
-    ``include`` merges is exactly what the included plugin would have exposed -
-    not a second, looser reading of the attribute.
-    """
-    if current is None:
-        return incoming
-    if incoming is None:
-        return current
-    from qgis_sdk.jobs import JobRegistry
-
-    left = JobRegistry.from_declaration(current, path="the including plugin")
-    right = JobRegistry.from_declaration(incoming, path="the included plugin")
-    merged = {name: left.function(name) for name in left.names}
-    ids = {description.id for description in left.descriptions()}
-    for name in right.names:
-        if name in merged:
-            raise QgisSdkDeclarationError(f"duplicate job name {name!r}")
-        description = right.description(name)
-        if description.id in ids:
-            raise QgisSdkDeclarationError(f"duplicate job id {description.id!r}")
-        ids.add(description.id)
-        merged[name] = right.function(name)
-    return merged

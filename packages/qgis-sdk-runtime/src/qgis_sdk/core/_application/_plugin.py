@@ -27,25 +27,7 @@ def initial_plugin_fields(self: QgisSdkPlugin) -> None:
     self._providers: list[Provider] = []
     self._jobs: Any = None
     self._declared_jobs: dict[str, Callable[..., Any]] = {}
-    self._included_plugins: set[QgisSdkPlugin] = set()
-    self._included_members: set[QgisSdkPlugin] = set()
     self.context_factory: Callable[[object | None], PluginContext] | None = None
-
-
-def commit_inclusion(
-    self: QgisSdkPlugin,
-    child: QgisSdkPlugin,
-    jobs: Any,
-    members: set[QgisSdkPlugin],
-    providers: list[Provider],
-) -> None:
-    """Commit the snapshot only after every validation has passed."""
-    self._providers = providers
-    # The merged mapping already holds this plugin's decorator entries.
-    self._jobs = jobs
-    self._declared_jobs = {}
-    self._included_plugins.add(child)
-    self._included_members.update(members)
 
 
 if TYPE_CHECKING:
@@ -54,6 +36,91 @@ if TYPE_CHECKING:
 F = TypeVar("F", bound=Callable[..., Any])
 S = TypeVar("S", bound="Surface")
 _Entry = tuple[str, str, Callable[..., Any], dict[str, Any] | None]
+
+
+def _action_entry(function: Any) -> _Entry:
+    """The registry entry a bare ``@action`` function already declares.
+
+    Args:
+        function: A candidate from the constructor's ``actions=`` list.
+
+    Raises:
+        QgisSdkDeclarationError: The candidate is not a function or carries
+            no ``@action`` declaration.
+    """
+    if not inspect.isfunction(function):
+        raise QgisSdkDeclarationError("actions= takes functions")
+    declared = vars(function).get("__qgis_sdk_action__")
+    if declared is None:
+        existing = vars(function).get("__qgis_sdk_app_action__")
+        if (
+            isinstance(existing, tuple)
+            and len(existing) == 4
+            and existing[2] is function
+        ):
+            return existing
+        name = getattr(function, "__name__", repr(function))
+        raise QgisSdkDeclarationError(
+            f"{name}: actions= requires a function decorated with @action"
+        )
+    return (declared.id, declared.title, function, None)
+
+
+def collect_declared_actions(
+    self: QgisSdkPlugin, functions: Any
+) -> None:
+    """Register bare ``@action`` functions from the constructor list.
+
+    Every candidate is read and the whole list validated against the
+    collection before anything is registered, so a rejected list changes
+    nothing (decision-87: registration is flat, explicit and atomic).
+
+    Args:
+        functions: The ``actions=`` sequence the application was built with.
+
+    Raises:
+        QgisSdkDeclarationError: A candidate carries no declaration, or the
+            list duplicates an id or handler name already registered.
+    """
+    candidates = [_action_entry(function) for function in functions]
+    before = self._actions
+    self._extend(candidates)
+    try:
+        for entry in candidates:
+            attach_describe(entry[2])
+            entry[2].__qgis_sdk_app_action__ = entry
+            # The declaration is consumed into the application marker so
+            # ``describe(function)`` routes through the registered entry, the
+            # way a function registered through the application does.
+            vars(entry[2]).pop("__qgis_sdk_action__", None)
+    except BaseException:
+        self._actions = before
+        raise
+
+
+def collect_declared_providers(
+    self: QgisSdkPlugin, providers: Any
+) -> None:
+    """Take the constructor's provider list, all or nothing.
+
+    Args:
+        providers: The ``providers=`` sequence the application was built with.
+
+    Raises:
+        QgisSdkDeclarationError: An entry is not a Provider, or an id is
+            duplicated inside the list or against what is already registered.
+    """
+    from qgis_sdk.providers import Provider
+
+    candidates = list(providers)
+    if any(not isinstance(provider, Provider) for provider in candidates):
+        raise QgisSdkDeclarationError("providers= takes Provider instances")
+    provider_ids: set[str] = set()
+    for provider in (*self._providers, *candidates):
+        if provider.id in provider_ids:
+            raise QgisSdkDeclarationError(f"duplicate provider id {provider.id!r}")
+        provider_ids.add(provider.id)
+    self._providers = [*self._providers, *candidates]
 
 
 def validate_metadata(id: str, title: str) -> None:
@@ -128,62 +195,6 @@ def register_declared_job(
     _job_registry_conflict(self, name, function)
     self._declared_jobs = {**self._declared_jobs, name: function}
     return function
-
-
-def include_cycle_free(self: QgisSdkPlugin, child: QgisSdkPlugin) -> set[QgisSdkPlugin]:
-    """Walk the child's inclusions; refuse a cycle or an already-included member."""
-    from ._sdk_plugin import QgisSdkPlugin
-
-    if not isinstance(child, QgisSdkPlugin):
-        raise QgisSdkDeclarationError("include requires a QgisSdkPlugin")
-    if child.context_factory is not None:
-        raise QgisSdkDeclarationError("included plugin cannot have a context_factory")
-    pending = [child]
-    seen: set[QgisSdkPlugin] = set()
-    while pending:
-        current = pending.pop()
-        if current is self:
-            raise QgisSdkDeclarationError("plugin inclusion cycle")
-        if current not in seen:
-            seen.add(current)
-            pending.extend(current._included_plugins)
-    members = {child, *child._included_members}
-    if members & self._included_members:
-        raise QgisSdkDeclarationError("duplicate plugin already included")
-    return members
-
-
-def validated_surfaces(
-    self: QgisSdkPlugin, child: QgisSdkPlugin
-) -> list[type[Surface]]:
-    """Both plugins' surfaces, with no invalid class or duplicate id."""
-    from qgis_sdk.ui.surfaces import describe_surface, is_surface_class
-
-    surfaces = [*self._surfaces, *child._surfaces]
-    surface_ids: set[str] = set()
-    for surface in surfaces:
-        if not is_surface_class(surface):
-            raise QgisSdkDeclarationError("surfaces must be Dialog/Dock subclasses")
-        surface_id = describe_surface(surface).id
-        if surface_id in surface_ids:
-            raise QgisSdkDeclarationError(f"duplicate surface id {surface_id!r}")
-        surface_ids.add(surface_id)
-    return surfaces
-
-
-def validated_providers(self: QgisSdkPlugin, child: QgisSdkPlugin) -> list[Provider]:
-    """Both plugins' providers, with no wrong type or duplicate id."""
-    from qgis_sdk.providers import Provider
-
-    providers = [*self._providers, *child._providers]
-    provider_ids: set[str] = set()
-    for provider in providers:
-        if not isinstance(provider, Provider):
-            raise QgisSdkDeclarationError("providers must be Provider instances")
-        if provider.id in provider_ids:
-            raise QgisSdkDeclarationError(f"duplicate provider id {provider.id!r}")
-        provider_ids.add(provider.id)
-    return providers
 
 
 def _validate_handler_shape(
