@@ -155,22 +155,6 @@ def test_the_decorator_and_an_assignments_share_one_registry() -> None:
         app.jobs = {"again": record}
 
 
-def test_included_plugins_merge_their_decorated_jobs() -> None:
-    from qgis_sdk.declarations import QgisSdkDeclarationError
-
-    child = QgisSdkPlugin(id="child", title="Child")
-    child.job()(record)
-    parent = QgisSdkPlugin(id="parent", title="Parent")
-    parent.include(child)
-
-    assert list(parent.jobs) == ["record"]
-
-    clash = QgisSdkPlugin(id="clash", title="Clash")
-    clash.job()(record)
-    with pytest.raises(QgisSdkDeclarationError, match="duplicate job name 'record'"):
-        parent.include(clash)
-
-
 def test_a_decorated_job_runs_under_the_runtime(workers: FakeWorkers) -> None:
     app = QgisSdkPlugin(id="decorated", title="Decorated")
 

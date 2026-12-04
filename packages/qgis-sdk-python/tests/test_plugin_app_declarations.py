@@ -19,15 +19,6 @@ def _fake_contexts_and_dispatch_phase1(call, ctx2, first, runtime, second):
     assert ctx2.scope.closed
 
 
-def _multi_module_groups_require_phase1(module):
-    scope = ResourceScope()
-    ctx = PluginContext(RecordingNotifications(scope), scope)
-    runtime = PluginRuntime(module.app, ctx)
-    runtime.start()
-    assert runtime.actions["double"](value=21) == 42
-    runtime.unload()
-
-
 def test_registered_action_preserves_identity_and_matches_class_contract() -> None:
     @plugin(id="survey.plugin", title="Survey")
     class ClassPlugin:
@@ -56,35 +47,6 @@ def test_registered_action_preserves_identity_and_matches_class_contract() -> No
     assert runtime.actions["double"](value=21) == 42
     runtime.unload()
     assert context.scope.closed
-
-
-def _isolated_groups():
-    """A shared action group included by two independent plugins."""
-    group = QgisSdkPlugin()
-
-    @group.action(id="alpha", title="Alpha")
-    def alpha(ctx: PluginContext, value: int) -> int:
-        return value
-
-    one = QgisSdkPlugin(id="survey.one", title="One")
-    two = QgisSdkPlugin(id="survey.two", title="Two")
-    one.include(group)
-    return group, one, two
-
-
-def _conflicting_group():
-    """A group whose second action duplicates the shared group's ``alpha``."""
-    conflicting = QgisSdkPlugin()
-
-    @conflicting.action(id="beta", title="Beta")
-    def beta(ctx: PluginContext, value: int) -> int:
-        return value
-
-    @conflicting.action(id="alpha", title="Duplicate")
-    def duplicate(ctx: PluginContext, value: int) -> int:
-        return value
-
-    return conflicting
 
 
 def _notify_app():
@@ -172,22 +134,6 @@ def _lowered_surface_runtime():
     return app, PluginRuntime(app, ctx)
 
 
-def test_explicit_group_inclusion_is_isolated_and_rejects_duplicates_atomically() -> (
-    None
-):
-    group, one, two = _isolated_groups()
-    assert [item.id for item in one.describe().actions] == ["alpha"]
-    assert list(two.describe().actions) == []
-    two.include(group)
-    assert [item.id for item in two.describe().actions] == ["alpha"]
-    conflicting = _conflicting_group()
-    with pytest.raises(QgisSdkDeclarationError, match="duplicate"):
-        one.include(conflicting)
-    assert [item.id for item in one.describe().actions] == ["alpha"]
-    with pytest.raises(QgisSdkDeclarationError, match="duplicate"):
-        one.include(group)
-
-
 def test_fake_contexts_and_dispatch_preserve_authority_and_validate_inputs() -> None:
     call, ctx2, first, runtime, second = _dispatch_harness()
     assert call("notify", {"message": "wire"})["value"] == "wire"
@@ -233,16 +179,14 @@ def test_discovery_accepts_app_and_rejects_missing_targets(
 
 
 def test_duplicate_handler_names_are_refused_without_partial_registration() -> None:
-    group = QgisSdkPlugin()
+    app = QgisSdkPlugin(id="survey.plugin", title="Survey")
 
     def handler(ctx: PluginContext, value: int) -> int:
         return value
 
-    group.action(id="first", title="First")(handler)
+    app.action(id="first", title="First")(handler)
     with pytest.raises(QgisSdkDeclarationError, match="duplicate"):
-        group.action(id="second", title="Second")(handler)
-    app = QgisSdkPlugin(id="survey.plugin", title="Survey")
-    app.include(group)
+        app.action(id="second", title="Second")(handler)
     assert [action.id for action in app.describe().actions] == ["first"]
 
 
@@ -284,17 +228,13 @@ def test_keyword_only_injected_context_is_refused_instead_of_misdispatching() ->
 
 
 def test_two_live_applications_have_independent_contexts_and_unload() -> None:
-    group = QgisSdkPlugin()
-
-    @group.action(id="speak", title="Speak")
+    @action(id="speak", title="Speak")
     def speak(ctx: PluginContext, message: str) -> str:
         ctx.notifications.info(message)
         return message
 
-    one = QgisSdkPlugin(id="survey.one", title="One")
-    two = QgisSdkPlugin(id="survey.two", title="Two")
-    one.include(group)
-    two.include(group)
+    one = QgisSdkPlugin(id="survey.one", title="One", actions=[speak])
+    two = QgisSdkPlugin(id="survey.two", title="Two", actions=[speak])
     scope1, scope2 = ResourceScope(), ResourceScope()
     notifications1, notifications2 = (
         RecordingNotifications(scope1),
@@ -314,54 +254,24 @@ def test_two_live_applications_have_independent_contexts_and_unload() -> None:
     second.unload()
 
 
-def test_group_membership_is_a_snapshot_and_description_order_is_deterministic() -> (
+def test_constructor_membership_is_a_snapshot_and_description_order_is_deterministic() -> (
     None
 ):
-    group = QgisSdkPlugin()
-
-    @group.action(id="zulu", title="Zulu")
+    @action(id="zulu", title="Zulu")
     def zulu(ctx: PluginContext) -> int:
         return 1
 
-    app = QgisSdkPlugin(id="survey.plugin", title="Survey")
-    app.include(group)
+    declared = [zulu]
+    app = QgisSdkPlugin(id="survey.plugin", title="Survey", actions=declared)
 
-    @group.action(id="alpha", title="Alpha")
+    @action(id="alpha", title="Alpha")
     def alpha(ctx: PluginContext) -> int:
         return 2
 
+    declared.append(alpha)  # construction took a snapshot of the list
     assert [item.id for item in app.describe().actions] == ["zulu"]
-    other = QgisSdkPlugin(id="survey.other", title="Other")
-    other.include(group)
+    other = QgisSdkPlugin(id="survey.other", title="Other", actions=[alpha, zulu])
     assert [item.id for item in other.describe().actions] == ["alpha", "zulu"]
-
-
-def test_multi_module_groups_require_explicit_inclusion(tmp_path, monkeypatch) -> None:
-    import importlib
-
-    package = tmp_path / "application_survey"
-    package.mkdir()
-    (package / "__init__.py").write_text("", encoding="utf-8")
-    (package / "actions.py").write_text(
-        "from qgis_sdk.core import PluginContext\n"
-        "from qgis_sdk import QgisSdkPlugin\n"
-        "reports = QgisSdkPlugin()\n"
-        "@reports.action(id='double', title='Double')\n"
-        "def double(ctx: PluginContext, value: int) -> int:\n"
-        "    return value * 2\n",
-        encoding="utf-8",
-    )
-    (package / "plugin.py").write_text(
-        "from qgis_sdk import QgisSdkPlugin\n"
-        "from .actions import reports\n"
-        "app = QgisSdkPlugin(id='survey.plugin', title='Survey')\n"
-        "app.include(reports)\n",
-        encoding="utf-8",
-    )
-    monkeypatch.syspath_prepend(str(tmp_path))
-    module = importlib.import_module("application_survey.plugin")
-    assert [item.id for item in describe(module.app).actions] == ["double"]
-    _multi_module_groups_require_phase1(module)
 
 
 def test_unsupported_async_and_generator_handlers_fail_closed() -> None:
@@ -396,15 +306,12 @@ def test_explicit_surface_and_provider_are_owned_by_the_lowered_runtime() -> Non
 def test_group_stream_lowers_to_sdk_stream_and_shares_action_namespace() -> None:
     from collections.abc import Iterator
 
-    group = QgisSdkPlugin()
+    app = QgisSdkPlugin(id="survey.plugin", title="Survey")
 
-    @group.stream(id="ticks", title="Ticks", events={"data": int})
+    @app.stream(id="ticks", title="Ticks", events={"data": int})
     def ticks(ctx: PluginContext, count: int) -> Iterator[dict]:
         for index in range(count):
             yield {"kind": "data", "payload": index}
-
-    app = QgisSdkPlugin(id="survey.plugin", title="Survey")
-    app.include(group)
     description = app.describe()
     assert [item.id for item in description.streams] == ["ticks"]
     assert "ctx" not in description.streams[0].request["properties"]

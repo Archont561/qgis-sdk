@@ -50,14 +50,13 @@ def test_describe_rejects_former_plugin_classes() -> None:
 
 
 def test_app_and_original_handler_share_description_without_context_input() -> None:
-    app = QgisSdkPlugin(id="example", title="Example")
-    group = QgisSdkPlugin()
+    from qgis_sdk.declarations._plugin import action
 
-    @group.action(id="double", title="Double")
+    @action(id="double", title="Double")
     def double(ctx: PluginContext, value: int) -> int:
         return value * 2
 
-    app.include(group)
+    app = QgisSdkPlugin(id="example", title="Example", actions=[double])
     description = describe(app)
     assert app.describe() == description
     assert describe(double) == double.describe() == description.actions[0]
