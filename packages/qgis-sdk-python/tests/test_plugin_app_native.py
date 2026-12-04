@@ -254,9 +254,9 @@ from qgis_sdk.ui import Dialog
 
 calls = []
 closed = []
-child = QgisSdkPlugin(id="application.{name}.child")
+app = QgisSdkPlugin(id="application.{name}", title="{name}")
 
-@child.surface
+@app.surface
 class Report(Dialog):
     title = "Report"
     def build(self):
@@ -264,18 +264,15 @@ class Report(Dialog):
     def on_close(self):
         closed.append(True)
 
-child.add_provider(Provider(id="application_{name}", title="{name}"))
+app.add_provider(Provider(id="application_{name}", title="{name}"))
 
 @toolbar
 @menu("Plugins/Application {name}")
 @shortcut("Ctrl+Alt+{key}")
-@child.action(id="show", title="Show")
+@app.action(id="show", title="Show")
 def show(ctx: PluginContext) -> None:
     calls.append(QThread.currentThread() == QApplication.instance().thread())
     ctx.ui.open(Report)
-
-app = QgisSdkPlugin(id="application.{name}", title="{name}")
-app.include(child)
 
 """
 

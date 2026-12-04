@@ -132,15 +132,15 @@ calls = []
 closed = []
 wire_results = []
 capability_results = []
-child = QgisSdkPlugin(id="application.NAME.child")
+app = QgisSdkPlugin(id="application.NAME", title="Application NAME")
 
-@child.surface
+@app.surface
 class Detail(Dialog):
     title = "Details"
     def build(self):
         return QLabel("details")
 
-@child.surface
+@app.surface
 class Report(Dialog):
     title = "Application report"
     def build(self):
@@ -155,22 +155,19 @@ class Report(Dialog):
     def on_close(self):
         closed.append(True)
 
-child.add_provider(Provider(id="applicationproofNAME", title="Application NAME"))
+app.add_provider(Provider(id="applicationproofNAME", title="Application NAME"))
 
 @toolbar
 @menu("Plugins/Application NAME")
 @shortcut("Ctrl+Alt+KEY")
-@child.action(id="show", title="Show")
+@app.action(id="show", title="Show")
 def show(ctx: PluginContext) -> None:
     calls.append(QThread.currentThread() == QApplication.instance().thread())
     ctx.ui.open(Report)
 
-@child.action(id="double", title="Double")
+@app.action(id="double", title="Double")
 def double(ctx: PluginContext, value: int) -> int:
     return value * 2
-
-app = QgisSdkPlugin(id="application.NAME", title="Application NAME")
-app.include(child)
 
 """
 _CC_TEXT_2 = """\
