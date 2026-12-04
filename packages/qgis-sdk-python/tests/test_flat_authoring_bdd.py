@@ -11,7 +11,10 @@ from qgis_sdk.providers import Provider
 scenarios("features/flat_authoring.feature")
 
 
-@given("a plain function carrying a bare action declaration", target_fixture="action_function")
+@given(
+    "a plain function carrying a bare action declaration",
+    target_fixture="action_function",
+)
 def action_function() -> object:
     @action
     def refresh_results(ctx: PluginContext) -> None:
@@ -20,7 +23,9 @@ def action_function() -> object:
     return refresh_results
 
 
-@given("another action function declaring the same id", target_fixture="duplicate_function")
+@given(
+    "another action function declaring the same id", target_fixture="duplicate_function"
+)
 def duplicate_function() -> object:
     @action(id="refresh_results")
     def other_name(ctx: PluginContext) -> None:
@@ -29,7 +34,9 @@ def duplicate_function() -> object:
     return other_name
 
 
-@given("a second action function with a different name", target_fixture="second_function")
+@given(
+    "a second action function with a different name", target_fixture="second_function"
+)
 def second_function() -> object:
     @action
     def watch_layers(ctx: PluginContext) -> None:
@@ -43,9 +50,7 @@ def second_function() -> object:
     target_fixture="app",
 )
 def construct_app(action_function: object) -> QgisSdkPlugin:
-    return QgisSdkPlugin(
-        id="example.flat", title="Flat", actions=[action_function]
-    )
+    return QgisSdkPlugin(id="example.flat", title="Flat", actions=[action_function])
 
 
 @when(
@@ -57,7 +62,9 @@ def construct_duplicate(
 ) -> BaseException:
     try:
         QgisSdkPlugin(
-            id="example.flat", title="Flat", actions=[action_function, duplicate_function]
+            id="example.flat",
+            title="Flat",
+            actions=[action_function, duplicate_function],
         )
     except QgisSdkDeclarationError as error:
         return error
@@ -119,9 +126,7 @@ def provider() -> Provider:
     target_fixture="app",
 )
 def construct_with_provider(provider: Provider) -> QgisSdkPlugin:
-    return QgisSdkPlugin(
-        id="example.flat", title="Flat", providers=[provider]
-    )
+    return QgisSdkPlugin(id="example.flat", title="Flat", providers=[provider])
 
 
 @then("the application exposes that provider")

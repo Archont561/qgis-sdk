@@ -66,9 +66,7 @@ def _action_entry(function: Any) -> _Entry:
     return (declared.id, declared.title, function, None)
 
 
-def collect_declared_actions(
-    self: QgisSdkPlugin, functions: Any
-) -> None:
+def collect_declared_actions(self: QgisSdkPlugin, functions: Any) -> None:
     """Register bare ``@action`` functions from the constructor list.
 
     Every candidate is read and the whole list validated against the
@@ -98,9 +96,7 @@ def collect_declared_actions(
         raise
 
 
-def collect_declared_providers(
-    self: QgisSdkPlugin, providers: Any
-) -> None:
+def collect_declared_providers(self: QgisSdkPlugin, providers: Any) -> None:
     """Take the constructor's provider list, all or nothing.
 
     Args:

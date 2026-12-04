@@ -310,6 +310,7 @@ def test_group_stream_lowers_to_sdk_stream_and_shares_action_namespace() -> None
     def ticks(ctx: PluginContext, count: int) -> Iterator[dict]:
         for index in range(count):
             yield {"kind": "data", "payload": index}
+
     description = app.describe()
     assert [item.id for item in description.streams] == ["ticks"]
     assert "ctx" not in description.streams[0].request["properties"]

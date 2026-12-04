@@ -184,7 +184,7 @@ and carries no promise.
 | `qgis_sdk.bindings` | stable | 14 | 0 |
 | `qgis_sdk.console` | stable | 6 | 0 |
 | `qgis_sdk.core` | stable | 24 | 0 |
-| `qgis_sdk.declarations` | stable | 50 | 0 |
+| `qgis_sdk.declarations` | stable | 52 | 0 |
 | `qgis_sdk.deprecation` | stable | 4 | 0 |
 | `qgis_sdk.environment` | stable | 5 | 0 |
 | `qgis_sdk.exports` | stable | 4 | 0 |
