@@ -7,10 +7,13 @@ when the plugin starts (decision-87). Decoration itself never touches Qt.
 
 from __future__ import annotations
 
+import inspect
+import sys
 from typing import Any
 
 from qgis_sdk.declarations import (
     QgisSdkAction,
+    QgisSdkDeclarationError,
     ToolbarPlacement,
     bindings_of,
 )
@@ -60,4 +63,60 @@ def _placed_entry(id: str, title: str, function: Any) -> QgisSdkAction | None:
         menus=tuple(menus),
         toolbars=tuple(toolbars),
         shortcuts=tuple(shortcuts),
+    )
+
+
+def refuse_stray_placement(module_name: str | None, entries: Any) -> None:
+    """Refuse placement metadata the application will never render.
+
+    Only the declaring module's own top-level names are examined, and only
+    those already defined when the constructor runs: every place must stack
+    on an action the constructor lists (decision-87).
+
+    Args:
+        module_name: The declaring module's name, or ``None``.
+        entries: The application's ``(id, title, function, events)`` entries.
+
+    Raises:
+        QgisSdkDeclarationError: A top-level function or class carries
+            placement and is not among the listed actions.
+    """
+    if module_name is None:
+        return
+    module = sys.modules.get(module_name)
+    if module is None:
+        return
+    listed = {entry[2] for entry in entries}
+    for name, value in vars(module).items():
+        _refuse_if_stray(name, value, module_name, listed)
+
+
+def _refuse_if_stray(
+    name: str, value: Any, module_name: str, listed: set[Any]
+) -> None:
+    """Refuse one top-level name that carries placement without a list.
+
+    Args:
+        name: The name the declaration is bound to in the module.
+        value: The declaration itself.
+        module_name: The declaring module's name.
+        listed: The functions the constructor listed.
+
+    Raises:
+        QgisSdkDeclarationError: The declaration carries placement and is
+            not among the listed actions.
+    """
+    if not bindings_of(value):
+        return
+    if getattr(value, "__module__", None) != module_name:
+        return
+    if inspect.isfunction(value) and (
+        value in listed or hasattr(value, "__qgis_sdk_app_action__")
+    ):
+        # Listed here, or listed by another application of this module.
+        return
+    raise QgisSdkDeclarationError(
+        f"{name}: placement metadata sits on a declaration this "
+        "application does not list; stack it on an action in actions= "
+        "(decision-87)"
     )

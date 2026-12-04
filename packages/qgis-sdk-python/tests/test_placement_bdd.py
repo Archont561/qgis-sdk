@@ -3,6 +3,7 @@
 import pytest
 from pytest_bdd import given, scenarios, then, when
 from qgis_sdk import QgisSdkPlugin, menu, shortcut, toolbar
+from qgis_sdk.declarations import QgisSdkDeclarationError
 from qgis_sdk.declarations._plugin import action
 
 scenarios("features/placement.feature")
@@ -107,3 +108,74 @@ def register_with_menu_param() -> str:
 @then("the registration is refused")
 def registration_refused(refusal: str) -> None:
     assert refusal == "refused"
+
+
+@given(
+    "a generated module declaring an application and an orphan placed function",
+    target_fixture="orphan_module",
+)
+def orphan_module(tmp_path, monkeypatch: pytest.MonkeyPatch) -> str:
+    package = tmp_path / "placement_orphan"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "plugin.py").write_text(
+        "from qgis_sdk import QgisSdkPlugin, menu\n"
+        "from qgis_sdk.declarations._plugin import action\n"
+        "\n"
+        "@menu('Plugins/Orphan')\n"
+        "@action(id='orphan', title='Orphan')\n"
+        "def orphan(ctx):\n"
+        "    return None\n"
+        "\n"
+        "app = QgisSdkPlugin(id='placement.orphan', title='Orphan')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    return f"{package.name}.plugin"
+
+
+@when("the module is imported", target_fixture="import_outcome")
+def import_orphan(orphan_module: str) -> str:
+    import importlib
+
+    try:
+        importlib.import_module(orphan_module)
+    except QgisSdkDeclarationError as error:
+        return f"refused: {error}"
+    return "imported"
+
+
+@then("the import is refused naming the function")
+def import_refused(import_outcome: str) -> None:
+    assert import_outcome.startswith("refused:")
+    assert "orphan" in import_outcome
+
+
+@given("a surface class carrying a menu declaration", target_fixture="placed_surface")
+def placed_surface() -> type:
+    from qgis_sdk.ui import Dialog
+
+    @menu("Plugins/Surface")
+    class Panel(Dialog):
+        title = "Panel"
+
+        def build(self) -> object:
+            return object()
+
+    return Panel
+
+
+@when("the application registers that surface", target_fixture="surface_refusal")
+def register_surface(placed_surface: type) -> str:
+    app = QgisSdkPlugin(id="placement.surface", title="Surface")
+    try:
+        app.add_surface(placed_surface)
+    except QgisSdkDeclarationError as error:
+        return f"refused: {error}"
+    return "registered"
+
+
+@then("the registration is refused naming the surface")
+def surface_refused(surface_refusal: str) -> None:
+    assert surface_refusal.startswith("refused:")
+    assert "Panel" in surface_refusal

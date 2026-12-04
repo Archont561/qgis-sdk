@@ -164,7 +164,7 @@
 			"words": 321
 		},
 		"python/index.mdx": {
-			"words": 463
+			"words": 471
 		},
 		"python/installation.mdx": {
 			"words": 346
@@ -172,6 +172,9 @@
 		"python/layer-kinds-mesh-point-cloud-vector-tile-annotation-and-tiled-scene.mdx": {
 			"words": 989,
 			"reason": "How-to over the 700 budget; trim to a single task is scheduled. The allowance may only fall."
+		},
+		"python/migration/next-minor.mdx": {
+			"words": 151
 		},
 		"python/migration/v0-1-experimental-policy.mdx": {
 			"words": 359

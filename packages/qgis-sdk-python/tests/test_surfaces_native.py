@@ -36,9 +36,8 @@ class _CcReturn1:
 
 def _cc_test_a_dock_is_o_p1(_s1):
     _s1.plugin_module, _s1.ui_module = _s1.modules
-    _s1.toggle = next(
-        a for a in _s1.iface.toolbar if a.objectName() == "surface_tools.layer_panel"
-    )
+    _s1.toggle = _s1.desktop.desktop_bindings.toggle_for(_s1.ui_module.LayerPanel)
+    assert _s1.toggle is not None
     assert _s1.toggle.isCheckable() and not _s1.toggle.isChecked()
     assert _s1.desktop.surfaces.docks == {}
 
@@ -100,7 +99,7 @@ def _cc_test_a_dialog_is_p1(_s):
     assert _s.opened.widget.isVisible()
     assert isinstance(_s.ui_module.BUILT[0], UiContext)
     assert _s.ui_module.BUILT[0] is _s.opened.surface.ctx
-    assert _s.opened.surface.label.text() == "distance=unset"
+    assert _s.opened.surface.label.text() == "distance=5"
 
 
 def _cc_test_a_dialog_is_p2(_s):
@@ -213,6 +212,7 @@ def buffer_selection(ctx: PluginContext, distance: float) -> str:
     CALLS.append(f"buffer:{distance}")
     return f"buffered {distance}"
 
+@menu("Plugins/Surface tools")
 @app.action(id="open_buffer", title="Open buffer")
 def open_buffer(ctx: PluginContext) -> None:
     ctx.ui.open(BufferDialog, initial={"distance": 5})
@@ -225,14 +225,12 @@ def notify(ctx: PluginContext) -> None:
 _CC_TEXT_2 = """
 from __future__ import annotations
 
-from qgis_sdk import menu, shortcut, toolbar
 from qgis_sdk.ui import Dialog, Dock, Text
 
 BUILT: list[object] = []
 CLOSED: list[str] = []
 
 
-@menu("Plugins/Surface tools")
 class BufferDialog(Dialog):
     title = "Buffer a layer"
 
@@ -247,8 +245,6 @@ class BufferDialog(Dialog):
         CLOSED.append("buffer_dialog")
 
 
-@toolbar
-@shortcut("Ctrl+Alt+L")
 class LayerPanel(Dock, area="left"):
     def build(self):
         from qgis.PyQt.QtWidgets import QLabel
@@ -272,10 +268,9 @@ class NoteDialog(Dialog):
 
 def _init_gui_places_every_facts11(iface, desktop):
     assert [action.shortcut().toString() for action in iface.shortcuts] == [
-        "Ctrl+Alt+L",
         "Ctrl+Alt+K",
     ]
-    assert iface.toolbar[0].isCheckable() and not iface.toolbar[1].isCheckable()
+    assert not any(action.isCheckable() for action in iface.toolbar)
 
     desktop.unload()
     _init_gui_places_every_facts1(iface, desktop)
@@ -439,20 +434,18 @@ def test_init_gui_places_every_binding_in_declaration_order_and_unload_removes_t
 
     placed = desktop.desktop_bindings.placed
     assert [action.objectName() for action in placed] == [
-        "surface_tools.buffer_dialog",
-        "surface_tools.layer_panel",
         "surface_tools.count",
         "surface_tools.typed",
         "surface_tools.start_sum",
+        "surface_tools.open_buffer",
     ]
     assert [action.text() for action in iface.toolbar] == [
-        "Layer Panel",
         "Count",
         "Sum",
     ]
-    assert not iface.toolbar[1].icon().isNull()
+    assert not iface.toolbar[0].icon().isNull()
     assert {key: [a.text() for a in v] for key, v in iface.menus.items()} == {
-        "Plugins/Surface tools": ["Buffer a layer"],
+        "Plugins/Surface tools": ["Open buffer"],
         "Vector/Surface tools": ["Typed"],
     }
     _init_gui_places_every_facts11(iface, desktop)

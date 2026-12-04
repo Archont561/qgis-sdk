@@ -173,7 +173,6 @@ def test_plugin_description_includes_registered_surfaces_and_bindings() -> None:
     from qgis_sdk.bindings import ToolbarBinding
     from qgis_sdk.ui import Dialog
 
-    @toolbar(text="Open")
     class Window(Dialog):
         pass
 
@@ -187,7 +186,7 @@ def test_plugin_description_includes_registered_surfaces_and_bindings() -> None:
 
     info = describe(app)
     assert info.bindings.plugin_id == "sample"
-    assert info.bindings.surfaces[0].bindings == (ToolbarBinding(text="Open"),)
+    assert info.bindings.surfaces[0].bindings == ()
     assert info.bindings.actions[0].bindings == (ToolbarBinding(text="Run"),)
     assert "bindings" not in info.to_dict()
     assert app.describe().bindings == info.bindings

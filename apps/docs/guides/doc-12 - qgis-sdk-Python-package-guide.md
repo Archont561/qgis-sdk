@@ -4875,6 +4875,30 @@ are how it still ships.
   `qgis_sdk.scaffold` (`qgis-sdk new` CLI, spelled `scaffold` until 0.3.0). All packages and the repository root
   are licensed under MIT (`LICENSE`).
 
+## Next minor (unreleased) migration notes
+
+This section is renamed to the version when the release ships. It carries what
+breaks before then; the first entry is the placement half of
+[decision-87](../../../backlog/decisions/decision-87%20-%20One-action-decorator-declared-events-and-flat-explicit-Plugin-registration.md).
+
+**Placement lives on the action, and only there.** The `menu=`, `toolbar=`
+and `shortcut=` action parameters are dropped; placement is the standalone
+`@menu(path)`, `@toolbar(icon=, text=)` and `@shortcut(keys)` decorators
+stacked on the `@app.action` they place. What breaks a 0.11 plugin is the
+other half: a decorator on a surface or a provider used to place that surface,
+and now refuses at construction.
+
+| 0.11.0 form | Next minor form |
+| :-- | :-- |
+| `@menu("Plugins/Field tools")` on a `Dialog` or `Dock` subclass | stack it on the `@app.action` that opens the surface |
+| `@toolbar(...)` or `@shortcut(...)` on a surface | the same: on the opening action |
+| `@menu(...)` on a provider | on an action of the application |
+
+An application refuses at construction when placement sits on a declaration it
+does not list in `actions=`, on a surface, or on a provider. Decoration still
+creates no QAction at import; the host builds the menus, toolbars and shortcuts
+when it starts.
+
 ## 0.2.0 migration notes
 
 `0.2.0` is the first release where the two packages carry different numbers: the

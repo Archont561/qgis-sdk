@@ -97,6 +97,7 @@ export const PAGE_KINDS: Readonly<Record<string, Kind>> = {
 	"python/migration/v0-9": "reference",
 	"python/migration/v0-10": "reference",
 	"python/migration/v0-11": "reference",
+	"python/migration/next-minor": "reference",
 
 	// doc-13: the TypeScript SDK guide.
 	"typescript/index": "explanation",

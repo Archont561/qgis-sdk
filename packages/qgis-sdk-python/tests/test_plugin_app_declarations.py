@@ -110,12 +110,10 @@ def _dispatch_harness():
 
 def _lowered_surface_runtime():
     """A runtime that owns one declared surface and one provider."""
-    from qgis_sdk.bindings import menu
     from qgis_sdk.providers import Provider
     from qgis_sdk.testing import FakeProcessing
     from qgis_sdk.ui import Dialog
 
-    @menu("Plugins/Survey")
     class ReportDialog(Dialog):
         title = "Report"
 
