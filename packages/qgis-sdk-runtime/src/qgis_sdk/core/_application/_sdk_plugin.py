@@ -273,5 +273,3 @@ register_describer("__qgis_sdk_app_action__", _describe_function)
 register_predicate_describer(
     lambda target: isinstance(target, QgisSdkPlugin), lambda app: app.describe()
 )
-
-

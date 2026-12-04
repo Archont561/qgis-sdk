@@ -91,9 +91,7 @@ def refuse_stray_placement(module_name: str | None, entries: Any) -> None:
         _refuse_if_stray(name, value, module_name, listed)
 
 
-def _refuse_if_stray(
-    name: str, value: Any, module_name: str, listed: set[Any]
-) -> None:
+def _refuse_if_stray(name: str, value: Any, module_name: str, listed: set[Any]) -> None:
     """Refuse one top-level name that carries placement without a list.
 
     Args:

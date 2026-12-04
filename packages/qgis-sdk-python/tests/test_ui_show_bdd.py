@@ -27,9 +27,7 @@ def scope() -> Iterator[ResourceScope]:
 
 
 def _context(ui: FakeUi, scope: ResourceScope) -> PluginContext:
-    return PluginContext(
-        RecordingNotifications(scope), scope, PluginServices(ui=ui)
-    )
+    return PluginContext(RecordingNotifications(scope), scope, PluginServices(ui=ui))
 
 
 @given(
@@ -100,7 +98,9 @@ def surface_action_refused(refusal: str) -> None:
     assert "function" in refusal
 
 
-@when("an application is constructed with a surfaces parameter", target_fixture="refusal")
+@when(
+    "an application is constructed with a surfaces parameter", target_fixture="refusal"
+)
 def construct_with_surfaces() -> str:
     try:
         QgisSdkPlugin(id="ui_show.surfaces", title="Surfaces", surfaces=[Panel])
