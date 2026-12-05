@@ -134,7 +134,7 @@
 			"reason": "How-to over the 700 budget; trim to a single task is scheduled. The allowance may only fall."
 		},
 		"python/desktop-bindings-and-native-surfaces.mdx": {
-			"words": 2783,
+			"words": 2782,
 			"reason": "Answers four needs at once (tutorial, how-to, reference, explanation); catalogue converted to TypeTable (TASK-170 AC 5/7). The split into single-kind pages is scheduled. The allowance may only fall."
 		},
 		"python/desktop-host-host-and-the-project-manifest.mdx": {
