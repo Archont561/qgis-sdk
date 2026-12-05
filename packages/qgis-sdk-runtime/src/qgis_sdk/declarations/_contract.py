@@ -1,6 +1,12 @@
 """The declaration wire contract: its version, the stream event kinds, the error."""
 
-from qgis_sdk.models import QgisSdkError
+from qgis_sdk.models.errors import QgisSdkDeclarationError
+
+__all__ = [
+    "PLUGIN_DESCRIPTION_SCHEMA_VERSION",
+    "STREAM_EVENT_KINDS",
+    "QgisSdkDeclarationError",
+]
 
 #: The event kinds a stream may declare and a frame may carry. This is the one
 #: spelling: :mod:`qgis_sdk.bridge.protocol` validates frames against it and
@@ -12,9 +18,3 @@ STREAM_EVENT_KINDS = ("data", "progress", "state")
 #: package version: the bridge mirrors this number, and a release that changes a
 #: serialized shape has to move it for both sides at once.
 PLUGIN_DESCRIPTION_SCHEMA_VERSION = 1
-
-
-class QgisSdkDeclarationError(QgisSdkError):
-    """A declaration cannot be represented in the versioned contract."""
-
-    code = "invalid_declaration"

@@ -21,6 +21,7 @@ from ._content import (
     QgisSdkStyleIncompatibleError,
     QgisSdkStyleTextError,
 )
+from ._declaration import QgisSdkDeclarationError
 from ._jobs import (
     QgisSdkAppError,
     QgisSdkBridgeError,
@@ -90,6 +91,7 @@ __all__ = [
     "QgisSdkConnectionNotFoundError",
     "QgisSdkConnectionUnavailableError",
     "QgisSdkContractValidationError",
+    "QgisSdkDeclarationError",
     "QgisSdkDecodeError",
     "QgisSdkError",
     "QgisSdkExportFailedError",

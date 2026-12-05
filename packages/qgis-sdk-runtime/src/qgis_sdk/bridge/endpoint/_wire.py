@@ -77,6 +77,11 @@ def wire_result(value: Any) -> Any:
     if is_dataclass(value) and not isinstance(value, type):
         return asdict(value)
     wire = getattr(type(value), WIRE_VALUE_METHOD, None)
+    if wire is None:
+        # A contract that describes itself for the host (a layer description)
+        # crosses as its declared shape now that it is a Schema, not a dataclass.
+        writer = getattr(type(value), "to_wire", None)
+        wire = writer if callable(writer) else None
     if wire is not None:
         return wire_result(wire(value))
     if isinstance(value, (list, tuple)):

@@ -340,7 +340,9 @@ def _collect_event(
 def _event_payload(event_class: type) -> dict[str, Any]:
     from qgis_sdk.declarations._schemas._schemas import _contract_payload_schema
 
-    return _contract_payload_schema(event_class, f"event {event_class.__name__}")
+    return _contract_payload_schema(
+        event_class, f"event {event_class.__name__}", result=True
+    )
 
 
 def describe_lowered_plugin(cls: type) -> PluginDescription:

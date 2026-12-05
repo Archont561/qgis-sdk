@@ -7,6 +7,7 @@ from typing import Any, Literal
 from qgis_sdk.models.canvas import (
     CanvasExtent,
 )
+from qgis_sdk.models.schema import Schema
 
 from ._layer_state import (
     RasterLayerInfo,
@@ -18,8 +19,7 @@ from ._layer_state import (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class MeshLayerInfo:
+class MeshLayerInfo(Schema):
     """What pure code may know about an opened mesh layer.
 
     A mesh is a surface of vertices and faces with datasets - water depth,
@@ -48,7 +48,8 @@ class MeshLayerInfo:
     crs: str | None
     kind: Literal["mesh"] = "mesh"
 
-    def __post_init__(self) -> None:
+    def __init__(self, **fields: Any) -> None:
+        super().__init__(**fields)
         for name in ("vertex_count", "face_count", "group_count"):
             check_count(name, getattr(self, name))
         check_crs(self.crs)
@@ -94,8 +95,7 @@ class MeshLayerInfo:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class PointCloudLayerInfo:
+class PointCloudLayerInfo(Schema):
     """What pure code may know about an opened point cloud layer.
 
     ``point_count`` is the whole cloud, including the points a subset string
@@ -119,7 +119,8 @@ class PointCloudLayerInfo:
     crs: str | None
     kind: Literal["point_cloud"] = "point_cloud"
 
-    def __post_init__(self) -> None:
+    def __init__(self, **fields: Any) -> None:
+        super().__init__(**fields)
         check_count("point_count", self.point_count)
         for attribute in self.attribute_names:
             check_text("an attribute name", attribute)
@@ -156,8 +157,7 @@ class PointCloudLayerInfo:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class VectorTileLayerInfo:
+class VectorTileLayerInfo(Schema):
     """What pure code may know about an opened vector tile layer.
 
     A vector tile layer is a *source*: a template URL a client fetches tiles
@@ -190,7 +190,8 @@ class VectorTileLayerInfo:
     crs: str | None
     kind: Literal["vector_tile"] = "vector_tile"
 
-    def __post_init__(self) -> None:
+    def __init__(self, **fields: Any) -> None:
+        super().__init__(**fields)
         check_text("source_type", self.source_type)
         for name in ("min_zoom", "max_zoom"):
             check_count(name, getattr(self, name))
@@ -241,8 +242,7 @@ class VectorTileLayerInfo:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class AnnotationLayerInfo:
+class AnnotationLayerInfo(Schema):
     """What pure code may know about an annotation layer.
 
     An annotation layer has no dataset behind it: it is a bag of items a user or
@@ -264,7 +264,8 @@ class AnnotationLayerInfo:
     crs: str | None
     kind: Literal["annotation"] = "annotation"
 
-    def __post_init__(self) -> None:
+    def __init__(self, **fields: Any) -> None:
+        super().__init__(**fields)
         check_count("item_count", self.item_count)
         check_crs(self.crs)
 
@@ -297,8 +298,7 @@ class AnnotationLayerInfo:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class TiledSceneLayerInfo:
+class TiledSceneLayerInfo(Schema):
     """What pure code may know about an opened 3D tiled scene.
 
     A tiled scene is a hierarchy of tiles in a 3D CRS, and QGIS counts none of
@@ -322,7 +322,8 @@ class TiledSceneLayerInfo:
     crs: str | None
     kind: Literal["tiled_scene"] = "tiled_scene"
 
-    def __post_init__(self) -> None:
+    def __init__(self, **fields: Any) -> None:
+        super().__init__(**fields)
         check_extent(self.extent)
         check_crs(self.crs)
 

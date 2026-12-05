@@ -29,12 +29,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Any, Literal
 
 from qgis_sdk.models.canvas import (
     CanvasExtent,
 )
+from qgis_sdk.models.schema import Schema
 
 
 class _CcState:
@@ -161,8 +161,7 @@ def is_number(value: Any) -> bool:
     )
 
 
-@dataclass(frozen=True, slots=True)
-class VectorLayerInfo:
+class VectorLayerInfo(Schema):
     """What pure code may know about an opened vector layer.
 
     Native handles never cross this boundary. ``id`` is the runtime-owned
@@ -220,8 +219,7 @@ class VectorLayerInfo:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class RasterLayerInfo:
+class RasterLayerInfo(Schema):
     """What pure code may know about an opened raster layer (TASK-87).
 
     ``data_types`` and ``no_data`` are per band, in band order, so
@@ -255,12 +253,13 @@ class RasterLayerInfo:
     crs: str | None
     kind: Literal["raster"] = "raster"
 
-    def __post_init__(self) -> None:
+    def __init__(self, **fields: Any) -> None:
+        super().__init__(**fields)
         if not isinstance(self.band_count, int) or isinstance(self.band_count, bool):
             raise TypeError("band_count is an integer")
         if self.band_count < 1:
             raise ValueError(f"band_count is at least 1, not {self.band_count}")
-        _post_init___tail2(**{**globals(), **locals()})
+        _post_init___tail2(self=self)
 
     def to_wire(self) -> dict[str, Any]:
         """Return the transport representation of this description."""
