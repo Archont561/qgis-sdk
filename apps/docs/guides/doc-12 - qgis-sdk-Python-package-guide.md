@@ -184,7 +184,7 @@ and carries no promise.
 | `qgis_sdk.bindings` | stable | 14 | 0 |
 | `qgis_sdk.console` | stable | 6 | 0 |
 | `qgis_sdk.core` | stable | 24 | 0 |
-| `qgis_sdk.declarations` | stable | 59 | 0 |
+| `qgis_sdk.declarations` | stable | 54 | 0 |
 | `qgis_sdk.deprecation` | stable | 4 | 0 |
 | `qgis_sdk.environment` | stable | 5 | 0 |
 | `qgis_sdk.exports` | stable | 4 | 0 |
@@ -1963,42 +1963,33 @@ that subscription is `canvas.extent_changed`, one `data` frame per move with a
 knows the stream broke rather than stitching a plausible path out of what
 arrived. A refresh is not a move and produces no frame.
 
-### Capture: `@tool`
+### Capture
 
-A drawing takes as long as a person takes, so capture is a declaration rather
-than a call. `@tool` marks a method that receives the geometry the user drew:
+A drawing takes as long as a person takes, so capture is a call that answers
+with a canceller: `ctx.canvas.capture(shape, deliver)` installs one drawing
+tool of `point`, `line` or `polygon` and runs `deliver` with the geometry the
+user drew, on the GUI thread:
 
 ```python
 from qgis_sdk import toolbar
-from qgis_sdk.declarations import start, tool
 from qgis_sdk.models import Geometry
 
-@tool(captures="polygon", id="area", title="Draw an area")
-def area(self, geometry: Geometry) -> None:
-    self.ctx.notifications.info(f"drew a {geometry.geometry_type}")
-
-@action(id="start_area", title="Draw an area")
+@app.action(id="area", title="Draw an area")
 @toolbar(text="Area")
-def start_area(self) -> None:
-    start(self.area, self.ctx)      # returns the canceller
+def area(ctx: PluginContext) -> None:
+    def drawn(geometry: Geometry) -> None:
+        ctx.notifications.info(f"drew a {geometry.geometry_type}")
+
+    ctx.canvas.capture("polygon", drawn)  # the canceller this returns
 ```
 
-The button is on the action, not on the tool: a tool is a declaration, so a
-binding refuses it (`bind an @action that calls start() on it`) the same way it
-refuses a `@job` or a `@stream`. The action runs on the GUI thread and returns
-the canceller, which is what a second click or a closing window calls.
-
-`captures` is `point`, `line` or `polygon` - the three shapes a user can draw -
-and anything else is refused where it is written. The method runs when the
-geometry arrives, on the GUI thread; a body with real work in it hands that work
-to `ctx.jobs` instead of doing it in the drawing's callback. Starting the tool
-twice replaces the first drawing, and cancelling - a closing window, a second
-click - never calls the body. `describe(tool)` works the same way it does for an
-action, so a console can list what a plugin can draw without constructing it.
-Over the bridge the same capture is `canvas.capture`: subscribe with a `shape`,
-receive one `data` frame carrying the geometry the user drew - the same
-`Geometry` model a feature carries - and the subscription completes;
-unsubscribe and the tool is removed.
+A second capture replaces the first, and cancelling - a closing window, a
+second click - never calls the body. A body with real work in it hands that
+work to `ctx.jobs` instead of doing it in the drawing's callback. Over the
+bridge the same capture is `canvas.capture`: subscribe with a `shape`, receive
+one `data` frame carrying the geometry the user drew - the same `Geometry`
+model a feature carries - and the subscription completes; unsubscribe and the
+drawing is cancelled.
 
 ### Testing without QGIS
 
@@ -4831,7 +4822,7 @@ above.
 | :-- | :-- | :-- |
 | Attribute forms, editor widgets, layer actions | nothing: a `Form` here is an action's *input window*, not a QGIS attribute form | [Attribute forms and layer actions](https://pyqgis.com/qgis-plugin-development/attribute-forms-and-layer-actions/) |
 | Custom classes - tree indicators, property pages, canvas items, renderers | nothing planned | [Extending QGIS with custom classes](https://pyqgis.com/qgis-plugin-development/extending-qgis-with-custom-classes/) |
-| Custom map tools - measure, identify, snapping, rubber bands, layer context menus | one shape: `@tool` captures a point, line or polygon | [QGIS plugin development](https://pyqgis.com/qgis-plugin-development/) |
+| Custom map tools - measure, identify, snapping, rubber bands, layer context menus | `ctx.canvas.capture` draws one point, line or polygon | [QGIS plugin development](https://pyqgis.com/qgis-plugin-development/) |
 | Field management - add, rename, retype, calculate, join | `features` edits values, not the schema | [Attribute tables and field management](https://pyqgis.com/spatial-data-processing-automation/attribute-tables-and-field-management/) |
 | PostGIS, GeoPackage SQL, database transactions | `connections` lists and opens what the project already knows | [PostGIS and database workflows](https://pyqgis.com/spatial-data-processing-automation/postgis-and-database-workflows/) |
 | WMS, WFS, XYZ, vector tiles, OGC API, ArcGIS REST | `open_vector` takes a `Path`: local files only | [Web services and remote data](https://pyqgis.com/spatial-data-processing-automation/web-services-and-remote-data/) |
@@ -4932,6 +4923,7 @@ what they own at construction:
 | `Provider(id=..., title=...)` plus the decorator per function | `Provider(id=..., title=..., algorithms=[f, ...])`, validated atomically at construction |
 | `app.add_provider(tools)` | `providers=[tools]` on the `QgisSdkPlugin(...)` constructor |
 | `invoke(f, ctx, layer_id=..., ...)` | `invoke(f, ctx, SomeInput(layer_id=...))` - the input Schema instance |
+| `@tool(captures=...)`, `start()`, `declared_tools`, `tools=[...]` | removed: an action calls `ctx.canvas.capture(shape, deliver)` directly |
 
 ## 0.2.0 migration notes
 
