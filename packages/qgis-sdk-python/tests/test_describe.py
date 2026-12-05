@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import pytest
 from qgis_sdk import QgisSdkPlugin
-from qgis_sdk.algorithms import AlgorithmDescription, describe_algorithm
+from qgis_sdk.algorithms import AlgorithmDescription, algorithm, describe_algorithm
 from qgis_sdk.core import AlgorithmContext, WorkerContext
 from qgis_sdk.declarations import (
     Description,
@@ -56,12 +56,20 @@ def echo_job(ctx: WorkerContext, input: EchoInput) -> Result:
     return Result(value=input.value)
 
 
-provider = Provider(id="describe.provider", title="A provider")
+class RegisteredInput(Schema):
+    value: int
 
 
-@provider.algorithm(id="registered", title="Registered")
-def registered(ctx: AlgorithmContext, value: int) -> VectorLayerInfo:
+class RegisteredOutput(Schema):
+    layer: VectorLayerInfo
+
+
+@algorithm(id="registered", title="Registered")
+def registered(ctx: AlgorithmContext, input: RegisteredInput) -> RegisteredOutput:
     raise AssertionError("describe must not call an algorithm")
+
+
+provider = Provider(id="describe.provider", title="A provider", algorithms=[registered])
 
 
 # -- describe(): one entry point, dispatching on the decorator marker ---------------

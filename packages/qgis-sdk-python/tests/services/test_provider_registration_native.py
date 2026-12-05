@@ -17,8 +17,7 @@ from typing import TYPE_CHECKING, Literal
 
 import pytest
 from qgis_sdk import QgisSdkPlugin
-from qgis_sdk._published import REQUIRED, published
-from qgis_sdk.algorithms import describe_algorithm
+from qgis_sdk.algorithms import algorithm, describe_algorithm
 from qgis_sdk.core import (
     AlgorithmContext,
     PluginContext,
@@ -26,6 +25,7 @@ from qgis_sdk.core import (
     PluginServices,
     ResourceScope,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.models import (
     CentroidRequest,
     Colour,
@@ -40,16 +40,29 @@ from qgis_sdk.models import (
 from qgis_sdk.providers import Provider
 from sample_algorithms import buffer_layer, sample_provider
 
-_CC_SPECS_classify_1 = (
-    ("ctx", AlgorithmContext, REQUIRED, "positional"),
-    ("layer_id", LayerInput, REQUIRED, "positional"),
-    ("attribute", FieldInput(of="layer_id"), REQUIRED, "positional"),
-    ("table", FileInput(filters=("*.csv",)), REQUIRED, "positional"),
-    ("folder", DirectoryInput(), REQUIRED, "positional"),
-    ("weight", Range(0.0, 1.0), REQUIRED, "positional"),
-    ("fill", Colour(), REQUIRED, "positional"),
-    ("mode", Literal["fast", "safe"], REQUIRED, "positional"),
-)
+
+class ClassifyInput(Schema):
+    """Every new parameter kind as one field (TASK-68)."""
+
+    layer_id: LayerInput
+    attribute: FieldInput(of="layer_id")
+    table: FileInput(filters=("*.csv",))
+    folder: DirectoryInput()
+    weight: Range(0.0, 1.0)
+    fill: Colour()
+    mode: Literal["fast", "safe"]
+
+
+class ClassifyOutput(Schema):
+    layer: VectorLayerInfo
+
+
+class CopyInput(Schema):
+    layer_id: LayerInput
+
+
+class CopyOutput(Schema):
+    layer: VectorLayerInfo
 
 
 def _the_new_kinds_become_phase1(seen, tmp_path):
@@ -100,8 +113,9 @@ def _runtime(native_services: Services, app: QgisSdkPlugin) -> PluginRuntime:
     return PluginRuntime(app, context)
 
 
-sample_app = QgisSdkPlugin(id="sample_owner", title="Sample owner")
-sample_app.add_provider(sample_provider)
+sample_app = QgisSdkPlugin(
+    id="sample_owner", title="Sample owner", providers=[sample_provider]
+)
 
 
 @pytest.fixture
@@ -247,8 +261,7 @@ def test_a_second_plugin_with_the_same_provider_id_is_refused_by_name(
 
     twin = Provider(id="sample", title="Another sample")
 
-    twin_app = QgisSdkPlugin(id="twin", title="Twin")
-    twin_app.add_provider(twin)
+    twin_app = QgisSdkPlugin(id="twin", title="Twin", providers=[twin])
 
     other = _runtime(native_services, twin_app)
     with pytest.raises(QgisSdkDeclarationError, match="'sample' is already"):
@@ -268,24 +281,22 @@ def _assert_same_context(seen, native_services) -> None:
 
 def _kinds_algorithm(seen: dict[str, object]) -> Provider:
     """One algorithm declaring every new parameter kind, recording its values."""
-    provider = Provider(id="kinds", title="Kinds provider")
 
-    @provider.algorithm(id="classify", title="Classify")
-    @published(_CC_SPECS_classify_1, returns=VectorLayerInfo)
-    def classify(_published_values):
+    @algorithm(id="classify", title="Classify")
+    def classify(ctx: AlgorithmContext, input: ClassifyInput) -> ClassifyOutput:
         seen.update(
-            attribute=_published_values.attribute,
-            table=_published_values.table,
-            folder=_published_values.folder,
-            weight=_published_values.weight,
-            fill=_published_values.fill,
-            mode=_published_values.mode,
+            attribute=input.attribute,
+            table=input.table,
+            folder=input.folder,
+            weight=input.weight,
+            fill=input.fill,
+            mode=input.mode,
         )
-        return _published_values.ctx.algorithms.execute(
-            CentroidRequest(_published_values.layer_id)
+        return ClassifyOutput(
+            layer=ctx.algorithms.execute(CentroidRequest(input.layer_id))
         )
 
-    return provider
+    return Provider(id="kinds", title="Kinds provider", algorithms=[classify])
 
 
 def _assert_kind_definitions() -> None:
@@ -371,15 +382,16 @@ def test_the_toolbox_calls_the_function_through_the_same_context_type(
 ) -> None:
     """A provider a plugin declares itself runs exactly like the shipped one."""
     seen: list[AlgorithmContext] = []
-    provider = Provider(id="usertest", title="User test provider")
 
-    @provider.algorithm(id="copy", title="Copy layer")
-    def copy_layer(ctx: AlgorithmContext, layer_id: LayerInput) -> VectorLayerInfo:
+    @algorithm(id="copy", title="Copy layer")
+    def copy_layer(ctx: AlgorithmContext, input: CopyInput) -> CopyOutput:
         seen.append(ctx)
-        return ctx.algorithms.execute(CentroidRequest(layer_id))
+        return CopyOutput(layer=ctx.algorithms.execute(CentroidRequest(input.layer_id)))
 
-    user_app = QgisSdkPlugin(id="user", title="User plugin")
-    user_app.add_provider(provider)
+    provider = Provider(
+        id="usertest", title="User test provider", algorithms=[copy_layer]
+    )
+    user_app = QgisSdkPlugin(id="user", title="User plugin", providers=[provider])
 
     _copy_run(native_services, user_app, tmp_path)
     _assert_same_context(seen, native_services)
@@ -391,8 +403,9 @@ def test_the_new_kinds_become_their_processing_parameters_and_values(
     """TASK-68: file, directory, field, range, colour and enum through the toolbox."""
     seen: dict[str, object] = {}
     provider = _kinds_algorithm(seen)
-    kinds_app = QgisSdkPlugin(id="kinds_owner", title="Kinds owner")
-    kinds_app.add_provider(provider)
+    kinds_app = QgisSdkPlugin(
+        id="kinds_owner", title="Kinds owner", providers=[provider]
+    )
     table = tmp_path / "lookup.csv"
     table.write_text("a,b\n")
     _classify_run(native_services, kinds_app, tmp_path, table)

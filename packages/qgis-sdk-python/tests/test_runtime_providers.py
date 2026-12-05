@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from qgis_sdk import QgisSdkDeclarationError
+from qgis_sdk.algorithms import algorithm
 from qgis_sdk.bridge.host import host_description
 from qgis_sdk.bridge.protocol import HOST_SCHEMA_VERSION
 from qgis_sdk.core import (
@@ -14,6 +15,7 @@ from qgis_sdk.core import (
     PluginServices,
     ResourceScope,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.declarations._describe import describe_plugin
 from qgis_sdk.declarations._plugin import action, plugin
 from qgis_sdk.models import VectorLayerInfo
@@ -23,6 +25,14 @@ from qgis_sdk_tools.generate import contract_fingerprint
 from sample_algorithms import sample_provider
 
 
+class NoInput(Schema):
+    """An algorithm that takes nothing: an input contract with no fields."""
+
+
+class LayerOut(Schema):
+    layer: VectorLayerInfo
+
+
 def _context(scope: ResourceScope, processing: FakeProcessing | None) -> PluginContext:
     return PluginContext(
         RecordingNotifications(scope), scope, PluginServices(processing=processing)
@@ -30,12 +40,10 @@ def _context(scope: ResourceScope, processing: FakeProcessing | None) -> PluginC
 
 
 def _tools(provider_id: str = "tools") -> Provider:
-    provider = Provider(id=provider_id, title="Tools")
+    @algorithm
+    def copy_layer(ctx: AlgorithmContext, input: NoInput) -> LayerOut: ...
 
-    @provider.algorithm
-    def copy_layer(ctx: AlgorithmContext) -> VectorLayerInfo: ...
-
-    return provider
+    return Provider(id=provider_id, title="Tools", algorithms=[copy_layer])
 
 
 def test_start_registers_every_listed_provider_and_unload_removes_them() -> None:

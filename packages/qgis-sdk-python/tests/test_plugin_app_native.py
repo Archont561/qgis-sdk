@@ -259,7 +259,11 @@ from qgis_sdk.ui import Dialog
 
 calls = []
 closed = []
-app = QgisSdkPlugin(id="application.{name}", title="{name}")
+app = QgisSdkPlugin(
+    id="application.{name}",
+    title="{name}",
+    providers=[Provider(id="application_{name}", title="{name}")],
+)
 
 @app.surface
 class Report(Dialog):
@@ -268,8 +272,6 @@ class Report(Dialog):
         return QLabel("report")
     def on_close(self):
         closed.append(True)
-
-app.add_provider(Provider(id="application_{name}", title="{name}"))
 
 @toolbar
 @menu("Plugins/Application {name}")

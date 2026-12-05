@@ -8,15 +8,18 @@ from ._declaration import (
     LAYER_PARAMETER,
     METRES_PARAMETER,
     AlgorithmDeclaration,
+    algorithm,
+    parameter_kind,
+)
+from ._description import (
     AlgorithmDescription,
     describe_algorithm,
     describe_declared_algorithm,
-    input_refusal,
-    parameter_kind,
 )
 from ._invocation import (
     invoke,
 )
+from ._refusals import input_refusal
 
 __all__ = [
     "ALGORITHM_ATTRIBUTE",
@@ -25,6 +28,7 @@ __all__ = [
     "METRES_PARAMETER",
     "AlgorithmDeclaration",
     "AlgorithmDescription",
+    "algorithm",
     "describe_algorithm",
     "describe_declared_algorithm",
     "input_refusal",

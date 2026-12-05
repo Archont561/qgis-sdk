@@ -121,7 +121,10 @@ class _BridgeAlgorithm(QgsProcessingAlgorithm):
             # they expire with the run, like a view's refs with the view.
             for ref_id in minted:
                 self._bridge.authority.revoke(ref_id)
-        run = _Run(self, self._bridge, result, parameters, context)
+        published_value = result
+        if self._description.result_field is not None:
+            published_value = getattr(result, self._description.result_field)
+        run = _Run(self, self._bridge, published_value, parameters, context)
         return published(run, self._description.result_kind)
 
     def _invoke(
@@ -139,6 +142,6 @@ class _BridgeAlgorithm(QgsProcessingAlgorithm):
                     project=self._bridge.project,
                 ),
             ),
+            self._description.input_type(**values),
             add_to_project=False,
-            **values,
         )

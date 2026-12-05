@@ -1,37 +1,37 @@
-"""A provider owns a set of algorithms, the way an app owns its routes.
+"""A provider owns a set of algorithms, the way an app owns its actions.
 
-Declaring one is the whole setup step (decision-42):
+Declaring one is the whole setup step (decision-87) - the flat assembly,
+validated at construction:
 
 ```python
-tools = Provider(id="field_tools", title="Field tools")
+@algorithm(title="Buffer in a projected CRS", group="Geometry")
+def buffer(ctx: AlgorithmContext, input: BufferInput) -> BufferOutput: ...
 
 
-@tools.algorithm(title="Buffer in a projected CRS", group="Geometry")
-def buffer(
-    ctx: AlgorithmContext, layer: LayerInput, distance: Metres, crs: CrsInput
-) -> VectorLayerInfo: ...
+tools = Provider(id="field_tools", title="Field tools", algorithms=[buffer])
 ```
 
-Registration is validated when it happens, not when the algorithm first runs:
-the function has to take the ``AlgorithmContext`` first, every input has to map
-to a host parameter kind, the result has to be one declared output kind - the
-produced layer or raster, a ``FileRef``, a ``FolderOutput`` or ``HtmlOutput``
-ref, a number, a string, a boolean or ``MultipleLayers`` - and the id has to
-be unique inside the provider. A mistake therefore fails at import time,
-which is where a plugin author can still see it.
+Construction is where the checking happens, not when the algorithm first
+runs: every function has to carry ``@algorithm``, take the
+``AlgorithmContext`` first, map every input Schema field to a host parameter
+kind, declare an output Schema of fields the host can publish, and the ids
+have to be unique inside the provider. One wrong function refuses the whole
+provider - atomically, before anything registers - which is where a plugin
+author can still see it.
 
-An application owns a provider through ``app.add_provider(tools)``.
-``PluginRuntime.start()`` registers them with the host's Processing registry
-when the context carries one (``ctx.processing``), so ``field_tools:buffer``
-appears in the toolbox, the modeler and ``processing.run``; ``unload()``
-removes them. Outside QGIS the same application registers nothing. This module stays
-QGIS-free; only the adapter knows about the toolbox.
+An application owns a provider through ``providers=[tools]`` alongside its
+actions. ``PluginRuntime.start()`` registers them with the host's Processing
+registry when the context carries one (``ctx.processing``), so
+``field_tools:buffer`` appears in the toolbox, the modeler and
+``processing.run``; ``unload()`` removes them. Outside QGIS the same
+application registers nothing. This module stays QGIS-free; only the adapter
+knows about the toolbox.
 """
 
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
@@ -47,79 +47,9 @@ from qgis_sdk.algorithms import (
 from qgis_sdk.declarations import (
     QgisSdkDeclarationError,
     canonical_json,
-    derive_id,
-    derive_title,
-    mark_function,
     metadata,
     register_predicate_describer,
-    validate_given,
 )
-
-
-class _CcState:
-    """A mutable record shared by the phases of one long function."""
-
-    def __init__(_cc_self, **values):
-        _cc_self.__dict__.update(values)
-
-
-class _CcReturn:
-    """An early return travelling out of a phase."""
-
-    def __init__(_cc_self, value):
-        _cc_self.value = value
-
-
-def _cc_algorithm_p1(_s):
-    validate_given(_s.id, _s.title)
-    if _s.group is not None and (not isinstance(_s.group, str) or not _s.group.strip()):
-        raise QgisSdkDeclarationError(
-            f"{_s.id if _s.id is not None else 'algorithm'}: group must be a nonempty string"
-        )
-
-
-def _cc_algorithm_decorate(_s, function: T) -> T:
-    if inspect.isclass(function):
-        raise QgisSdkDeclarationError(
-            "@provider.algorithm declares a function, not a class: write "
-            "`@provider.algorithm def name(ctx: AlgorithmContext, ...) -> "
-            "VectorLayerInfo` (the class form was removed; see the 0.6.0 "
-            "migration notes)"
-        )
-    if not inspect.isfunction(function):
-        raise QgisSdkDeclarationError("@provider.algorithm requires a function")
-    declared = _s.self._declaration(function, _s.id, _s.title, _s.group)
-    if declared.id in _s.self._described:
-        raise QgisSdkDeclarationError(
-            f"{_s.self._id}: duplicate algorithm id {declared.id!r}"
-        )
-    if ALGORITHM_ATTRIBUTE in vars(function):
-        raise QgisSdkDeclarationError(
-            f"{declared.qualified_id}: already declared; "
-            "declare a function on one provider"
-        )
-    # Described before it is marked: a refused function keeps no marker,
-    # so it cannot describe as an algorithm while registered nowhere.
-    described = describe_declared_algorithm(function, declared)
-    mark_function(function, ALGORITHM_ATTRIBUTE, declared, "@provider.algorithm")
-    _s.self._described[declared.id] = described
-    _s.self._functions[declared.id] = function
-    return function
-
-
-def _cc_algorithm_p2(_s):
-    def decorate(function):
-        return _cc_algorithm_decorate(_s, function)
-
-    _s.decorate = decorate
-
-
-def _cc_algorithm_p3(_s):
-
-    if _s.function is None:
-        return _CcReturn(_s.decorate)
-    return _CcReturn(_s.decorate(_s.function))
-
 
 __all__ = [
     "CRS_PARAMETER",
@@ -163,20 +93,80 @@ class ProviderDescription:
         return canonical_json(self.to_dict())
 
 
+def _attach(
+    declared: Any,
+    described: dict[str, AlgorithmDescription],
+    function: Any,
+) -> tuple[AlgorithmDeclaration, AlgorithmDescription]:
+    """Validate one ``algorithms=`` entry and describe it under ``declared``."""
+    if not inspect.isfunction(function):
+        marker = None
+    else:
+        marker = vars(function).get(ALGORITHM_ATTRIBUTE)
+    if not isinstance(marker, AlgorithmDeclaration):
+        raise QgisSdkDeclarationError(
+            f"{declared.id}: {function!r} is not an algorithm; declare "
+            "it with @algorithm first, then list it in algorithms="
+        )
+    if marker.provider_id is not None and marker.provider_id != declared.id:
+        raise QgisSdkDeclarationError(
+            f"{declared.id}: {marker.id!r} is already declared on "
+            f"provider {marker.provider_id!r}; declare a function on "
+            "one provider"
+        )
+    attached = AlgorithmDeclaration(
+        id=marker.id, title=marker.title, provider_id=declared.id, group=marker.group
+    )
+    if attached.id in described:
+        raise QgisSdkDeclarationError(
+            f"{declared.id}: duplicate algorithm id {attached.id!r}"
+        )
+    return attached, describe_declared_algorithm(function, attached)
+
+
 class Provider:
-    """A named collection of algorithm functions, registered at definition time.
+    """A named collection of algorithm functions, assembled at construction.
 
     Args:
         id: The provider's identifier, which every algorithm id is prefixed with.
         title: The label a toolbox shows for the group.
+        algorithms: The ``@algorithm`` functions this provider owns, in
+            declaration order.
+
+    Raises:
+        QgisSdkDeclarationError: An entry is not a function marked with
+            ``@algorithm``, its shape or fields are wrong, or two entries
+            would share an id - and then nothing about the provider is kept.
     """
 
-    def __init__(self, *, id: str, title: str) -> None:
+    def __init__(
+        self,
+        *,
+        id: str,
+        title: str,
+        algorithms: Iterable[Callable[..., Any]] = (),
+    ) -> None:
         declared = metadata(id, title)
+        # Everything is validated into locals first: a failure leaves no
+        # half-built provider behind (decision-87, atomic construction).
+        described: dict[str, AlgorithmDescription] = {}
+        functions: dict[str, Callable[..., Any]] = {}
+        rebound: list[tuple[Callable[..., Any], AlgorithmDeclaration]] = []
+        for function in algorithms:
+            # Described before it is committed: a refused function keeps the
+            # provider empty, so nothing registers half-built.
+            attached, description = _attach(declared, described, function)
+            described[attached.id] = description
+            functions[attached.id] = function
+            rebound.append((function, attached))
         self._id = declared.id
         self._title = declared.title
-        self._described: dict[str, AlgorithmDescription] = {}
-        self._functions: dict[str, Callable[..., Any]] = {}
+        self._described = described
+        self._functions = functions
+        # Only now that every function passed does each marker learn its
+        # provider, so ``describe(function)`` answers with the qualified id.
+        for function, attached in rebound:
+            vars(function)[ALGORITHM_ATTRIBUTE] = attached
 
     @property
     def id(self) -> str:
@@ -190,62 +180,6 @@ class Provider:
 
     def __repr__(self) -> str:
         return f"Provider(id={self._id!r}, title={self._title!r})"
-
-    def algorithm(
-        self,
-        function: T | None = None,
-        /,
-        *,
-        id: str | None = None,
-        title: str | None = None,
-        group: str | None = None,
-    ) -> Any:
-        """Declare ``function`` as one of this provider's algorithms.
-
-        The function is described at once: a missing context parameter, an
-        input no host can render or an undeclared result kind fails here rather
-        than at the first execution. Nothing is wrapped; it gains
-        ``describe()``.
-
-        Args:
-            function: The function, when used bare; ``None`` when called.
-            id: The id, or ``None`` to derive it from the name. A derived one
-                is the plain snake_case name, so a toolbox shows
-                ``field_tools:buffer`` rather than a hashed suffix.
-            title: The label, or ``None`` to derive it.
-            group: The toolbox group, or ``None`` for the provider's root.
-        """
-        _s = _CcState(self=self, function=function, id=id, title=title, group=group)
-        for _p in (_cc_algorithm_p1, _cc_algorithm_p2, _cc_algorithm_p3):
-            _r = _p(_s)
-            if isinstance(_r, _CcReturn):
-                return _r.value
-        return None
-
-    def _declaration(
-        self,
-        function: Callable[..., Any],
-        id: str | None,
-        title: str | None,
-        group: str | None,
-    ) -> AlgorithmDeclaration:
-        name = getattr(function, "__name__", None)
-        if id is None:
-            if not isinstance(name, str):
-                raise QgisSdkDeclarationError(
-                    f"{self._id}: cannot derive an id without a name; pass id= explicitly"
-                )
-            id = derive_id(name)
-        if title is None:
-            if not isinstance(name, str):
-                raise QgisSdkDeclarationError(
-                    f"{id}: cannot derive a title without a name; pass title= explicitly"
-                )
-            title = derive_title(name)
-        validated = metadata(id, title)
-        return AlgorithmDeclaration(
-            id=validated.id, title=validated.title, provider_id=self._id, group=group
-        )
 
     @property
     def algorithms(self) -> tuple[Callable[..., Any], ...]:

@@ -1,4 +1,4 @@
-"""The Processing algorithms this plugin owns (decision-19, decision-42).
+"""The Processing algorithms this plugin owns (decision-19, decision-87).
 
 Two of them, deliberately: a distance operation that forces an explicit
 projected working CRS and metres, and a geometric one that needs neither. That
@@ -21,7 +21,9 @@ centroid runs the generated ``native.Centroids`` request through the generic
 
 from __future__ import annotations
 
+from qgis_sdk.algorithms import algorithm
 from qgis_sdk.core import AlgorithmContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.models import (
     BufferRequest,
     CrsInput,
@@ -32,43 +34,79 @@ from qgis_sdk.models import (
 from qgis_sdk.processing import native
 from qgis_sdk.providers import Provider
 
-__all__ = ["buffer_layer", "centroid_layer", "provider"]
+__all__ = [
+    "BufferInput",
+    "BufferOutput",
+    "CentroidInput",
+    "CentroidOutput",
+    "buffer_layer",
+    "centroid_layer",
+    "provider",
+]
 
-#: One provider owns the plugin's operations, the way one app owns its routes;
-#: the toolbox shows them as ``simple:buffer`` and ``simple:centroid``.
-provider = Provider(id="simple", title="Simple")
+
+class BufferInput(Schema):
+    """What a buffer run takes: the layer, the distance and the working CRS."""
+
+    layer_id: LayerInput
+    distance_metres: Metres
+    working_crs: CrsInput
 
 
-@provider.algorithm(
+class BufferOutput(Schema):
+    """What a buffer run produces: the buffered layer."""
+
+    layer: VectorLayerInfo
+
+
+class CentroidInput(Schema):
+    """What a centroid run takes: the layer to replace."""
+
+    layer_id: LayerInput
+
+
+class CentroidOutput(Schema):
+    """What a centroid run produces: the centroid layer."""
+
+    layer: VectorLayerInfo
+
+
+@algorithm(
     id="buffer", title="Buffer a layer in an explicit working CRS", group="Geometry"
 )
-def buffer_layer(
-    ctx: AlgorithmContext,
-    layer_id: LayerInput,
-    distance_metres: Metres,
-    working_crs: CrsInput,
-) -> VectorLayerInfo:
-    """Buffer ``layer_id`` by ``distance_metres`` inside ``working_crs``.
+def buffer_layer(ctx: AlgorithmContext, input: BufferInput) -> BufferOutput:
+    """Buffer ``input.layer_id`` by ``input.distance_metres`` inside its CRS.
 
     The request refuses an empty CRS or a non-positive distance before anything
     runs; the native service refuses a geographic or non-metre CRS.
     """
-    return ctx.algorithms.execute(
-        BufferRequest(
-            layer_id=layer_id,
-            distance_metres=distance_metres,
-            working_crs=working_crs,
+    return BufferOutput(
+        layer=ctx.algorithms.execute(
+            BufferRequest(
+                layer_id=input.layer_id,
+                distance_metres=input.distance_metres,
+                working_crs=input.working_crs,
+            )
         )
     )
 
 
-@provider.algorithm(
-    id="centroid", title="Replace geometries with centroids", group="Geometry"
-)
-def centroid_layer(ctx: AlgorithmContext, layer_id: LayerInput) -> VectorLayerInfo:
-    """Replace each geometry of ``layer_id`` with its centroid, in a new layer.
+@algorithm(id="centroid", title="Replace geometries with centroids", group="Geometry")
+def centroid_layer(ctx: AlgorithmContext, input: CentroidInput) -> CentroidOutput:
+    """Replace each geometry of ``input.layer_id`` with its centroid, in a new layer.
 
     ``native.Centroids`` is generated from the QGIS registry; the omitted
     ``output`` is allocated by the run and comes back as an owned layer.
     """
-    return ctx.algorithms.run(native.Centroids(input=layer_id)).vector("OUTPUT")
+    return CentroidOutput(
+        layer=ctx.algorithms.run(native.Centroids(input=input.layer_id)).vector(
+            "OUTPUT"
+        )
+    )
+
+
+#: One provider owns the plugin's operations, the way one app owns its routes;
+#: the toolbox shows them as ``simple:buffer`` and ``simple:centroid``.
+provider = Provider(
+    id="simple", title="Simple", algorithms=[buffer_layer, centroid_layer]
+)

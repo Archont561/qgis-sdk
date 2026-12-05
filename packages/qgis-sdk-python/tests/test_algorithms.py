@@ -7,7 +7,12 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
-from qgis_sdk.algorithms import AlgorithmDescription, describe_algorithm, invoke
+from qgis_sdk.algorithms import (
+    AlgorithmDescription,
+    algorithm,
+    describe_algorithm,
+    invoke,
+)
 from qgis_sdk.core import (
     AlgorithmContext,
     AlgorithmServices,
@@ -17,7 +22,7 @@ from qgis_sdk.core import (
     PluginServices,
     ResourceScope,
 )
-from qgis_sdk.declarations import QgisSdkDeclarationError, describe
+from qgis_sdk.declarations import QgisSdkDeclarationError, Schema, describe
 from qgis_sdk.models import (
     BufferRequest,
     CanvasExtent,
@@ -49,7 +54,15 @@ from qgis_sdk.testing import (
     RecordingNotifications,
     VectorLayerDeclaration,
 )
-from sample_algorithms import buffer_layer, centroid_layer, sample_provider
+from sample_algorithms import (
+    BufferInput,
+    BufferOutput,
+    CentroidInput,
+    CentroidOutput,
+    buffer_layer,
+    centroid_layer,
+    sample_provider,
+)
 
 
 def _declared_facts1(algorithms, layers, scope, source):
@@ -137,11 +150,58 @@ def _plugin_context(
     )
 
 
-def _provider() -> Provider:
-    return Provider(id="test", title="Test provider")
-
-
 BUFFER = {"layer_id": "layer-1", "distance_metres": 10.0, "working_crs": "EPSG:3857"}
+
+
+class ValueInput(Schema):
+    """One plain string field, for the local algorithms that only need a value."""
+
+    value: str
+
+
+class NoInput(Schema):
+    """An algorithm that takes nothing: an input contract with no fields."""
+
+
+class LayerOutput(Schema):
+    """The produced layer, as the host publishes it."""
+
+    layer: VectorLayerInfo
+
+
+class ObserveInput(Schema):
+    """A required value beside an optional count."""
+
+    value: str
+    count: int = 1
+
+
+class ObserveOutput(Schema):
+    """What an observe run produces: the observed layer."""
+
+    layer: VectorLayerInfo
+
+
+class AliasedInput(Schema):
+    """The marker aliases as field types: layer, distance and CRS."""
+
+    layer: LayerInput
+    distance: Metres
+    crs: CrsInput
+
+
+class ExplicitInput(Schema):
+    """The explicit Annotated spelling of the same three fields."""
+
+    layer: Annotated[str, LayerParameter()]
+    distance: Annotated[float, MetresParameter()]
+    crs: CrsInput
+
+
+class BoundedInput(Schema):
+    """A metres field bounded to a range the host renders as a slider."""
+
+    distance: Annotated[float, MetresParameter(minimum=1.0, maximum=50.0)]
 
 
 # -- describe_algorithm: inputs, kinds, required names, result ---------------------
@@ -149,27 +209,29 @@ BUFFER = {"layer_id": "layer-1", "distance_metres": 10.0, "working_crs": "EPSG:3
 
 def test_describing_an_algorithm_never_calls_it() -> None:
     calls: list[Any] = []
-    provider = _provider()
 
-    @provider.algorithm(id="observe", title="Observe")
-    def observe(ctx: AlgorithmContext, value: str, count: int = 1) -> VectorLayerInfo:
+    @algorithm(id="observe", title="Observe")
+    def observe(ctx: AlgorithmContext, input: ObserveInput) -> ObserveOutput:
         calls.append(ctx)
         raise AssertionError("describe_algorithm must not call the function")
 
+    provider = Provider(id="test", title="Test provider", algorithms=[observe])
     description = describe_algorithm(observe)
 
     assert isinstance(description, AlgorithmDescription)
     assert (description.id, description.title) == ("observe", "Observe")
     assert description.qualified_id == "test:observe"
+    assert provider.describe().algorithms[0] == description
     assert calls == []
     assert description.parameters == ("value", "count")
     assert description.required == ("value",)
     assert description.kinds == {"value": "string", "count": "integer"}
     assert description.annotations == {"value": str, "count": int}
-    assert description.result_type is VectorLayerInfo
+    assert description.result_type is ObserveOutput
+    assert description.result_field == "layer"
     assert description.inputs_schema["required"] == ["value"]
     assert description.inputs_schema["properties"]["count"]["type"] == "integer"
-    assert description.result_schema["required"][0] == "id"
+    assert description.result_schema["required"][0] == "layer"
 
 
 def test_the_sample_algorithms_report_their_kinds_and_qualified_ids() -> None:
@@ -205,25 +267,17 @@ def test_the_description_serialises_without_live_types() -> None:
     }
     # The working CRS is required by the generated contract, not just by prose.
     assert "working_crs" in payload["inputs"]["required"]
-    assert payload["result"]["type"] == "VectorLayerInfo"
+    assert payload["result"]["type"] == "BufferOutput"
+    assert payload["result"]["field"] == "layer"
     assert '"centroid"' in json.dumps(describe_algorithm(centroid_layer).to_dict())
 
 
 def test_the_alias_and_the_explicit_annotated_form_describe_identically() -> None:
-    provider = _provider()
+    @algorithm
+    def aliased(ctx: AlgorithmContext, input: AliasedInput) -> LayerOutput: ...
 
-    @provider.algorithm
-    def aliased(
-        ctx: AlgorithmContext, layer: LayerInput, distance: Metres, crs: CrsInput
-    ) -> VectorLayerInfo: ...
-
-    @provider.algorithm
-    def explicit(
-        ctx: AlgorithmContext,
-        layer: Annotated[str, LayerParameter()],
-        distance: Annotated[float, MetresParameter()],
-        crs: CrsInput,
-    ) -> VectorLayerInfo: ...
+    @algorithm
+    def explicit(ctx: AlgorithmContext, input: ExplicitInput) -> LayerOutput: ...
 
     first, second = describe_algorithm(aliased), describe_algorithm(explicit)
 
@@ -241,13 +295,8 @@ def test_the_alias_and_the_explicit_annotated_form_describe_identically() -> Non
 
 
 def test_a_bounded_distance_keeps_the_metres_kind() -> None:
-    provider = _provider()
-
-    @provider.algorithm
-    def bounded(
-        ctx: AlgorithmContext,
-        distance: Annotated[float, MetresParameter(minimum=1.0, maximum=50.0)],
-    ) -> VectorLayerInfo: ...
+    @algorithm
+    def bounded(ctx: AlgorithmContext, input: BoundedInput) -> LayerOutput: ...
 
     assert describe_algorithm(bounded).kinds == {"distance": "metres"}
 
@@ -269,7 +318,7 @@ def test_an_undeclared_target_is_refused(build, message) -> None:
 
 
 def test_a_hand_set_marker_is_refused() -> None:
-    def forged(ctx: AlgorithmContext) -> VectorLayerInfo: ...
+    def forged(ctx: AlgorithmContext, input: NoInput) -> LayerOutput: ...
 
     forged.__qgis_sdk_algorithm__ = object()  # type: ignore[attr-defined]
 
@@ -291,19 +340,20 @@ def test_an_algorithm_description_is_not_mutable() -> None:
 
 def test_each_invocation_gets_a_fresh_context_over_a_child_scope() -> None:
     seen: list[AlgorithmContext] = []
-    provider = _provider()
 
-    @provider.algorithm
-    def fresh(ctx: AlgorithmContext, value: str) -> VectorLayerInfo:
+    @algorithm
+    def fresh(ctx: AlgorithmContext, input: ValueInput) -> CentroidOutput:
         seen.append(ctx)
         # The caller's own services, under a scope of this invocation's own.
         assert (ctx.algorithms, ctx.project) == (algorithms, project)
-        return ctx.algorithms.execute(CentroidRequest(layer_id="layer-1"))
+        return CentroidOutput(
+            layer=ctx.algorithms.execute(CentroidRequest(layer_id="layer-1"))
+        )
 
     algorithms, _, project, scope = _declared()
     ctx = _plugin_context(algorithms, project, scope)
     for _ in range(2):
-        invoke(fresh, ctx, value="x")
+        invoke(fresh, ctx, ValueInput(value="x"))
     scope.close()
 
     first, second = seen
@@ -316,10 +366,12 @@ def test_each_invocation_gets_a_fresh_context_over_a_child_scope() -> None:
 def test_a_successful_invocation_adds_the_output_to_the_project() -> None:
     algorithms, _, project, scope = _declared()
 
-    output = invoke(buffer_layer, _plugin_context(algorithms, project, scope), **BUFFER)
+    output = invoke(
+        buffer_layer, _plugin_context(algorithms, project, scope), BufferInput(**BUFFER)
+    )
 
-    assert isinstance(output, VectorLayerInfo)
-    assert project.layer_ids() == (output.id,)
+    assert isinstance(output, BufferOutput)
+    assert project.layer_ids() == (output.layer.id,)
     assert algorithms.requests == [BufferRequest(**BUFFER)]
 
 
@@ -327,9 +379,14 @@ def test_add_to_project_false_leaves_presentation_to_the_caller() -> None:
     algorithms, _, project, scope = _declared()
     ctx = _plugin_context(algorithms, project, scope)
 
-    output = invoke(centroid_layer, ctx, add_to_project=False, layer_id="layer-1")
+    output = invoke(
+        centroid_layer,
+        ctx,
+        CentroidInput(layer_id="layer-1"),
+        add_to_project=False,
+    )
 
-    assert output.geometry_type == "point"
+    assert output.layer.geometry_type == "point"
     assert project.layer_ids() == ()
 
 
@@ -337,12 +394,13 @@ def _job_observe_rig():
     """An algorithm that records its context, and the job context that runs it."""
     algorithms, _, project, scope = _declared()
     seen: list[AlgorithmContext] = []
-    provider = _provider()
 
-    @provider.algorithm
-    def observe(ctx: AlgorithmContext, layer_id: LayerInput) -> VectorLayerInfo:
+    @algorithm
+    def observe(ctx: AlgorithmContext, input: CentroidInput) -> CentroidOutput:
         seen.append(ctx)
-        return ctx.algorithms.execute(CentroidRequest(layer_id=layer_id))
+        return CentroidOutput(
+            layer=ctx.algorithms.execute(CentroidRequest(layer_id=input.layer_id))
+        )
 
     progress, clock = Silent(), Clock()
     ctx = JobContext(
@@ -354,30 +412,74 @@ def _job_observe_rig():
     return seen, observe, ctx, progress, clock, project, scope
 
 
+# -- the output Schemas every kind publishes through ---------------------------------
+
+
+class ProducedOutput(Schema):
+    layer: VectorLayerInfo
+
+
+class RenderedOutput(Schema):
+    raster: RasterLayerInfo
+
+
+class WrittenOutput(Schema):
+    ref: FileRef
+
+
+class FolderedOutput(Schema):
+    folder: FolderOutput
+
+
+class ReportedOutput(Schema):
+    report: HtmlOutput
+
+
+class CountedOutput(Schema):
+    value: float
+
+
+class TitledOutput(Schema):
+    value: str
+
+
+class FlaggedOutput(Schema):
+    value: bool
+
+
+class SplitOutput(Schema):
+    layers: MultipleLayers
+
+
+def _output_stub(output: type) -> Any:
+    """A no-op ``@algorithm`` whose declared result is ``output``."""
+
+    def run(ctx: AlgorithmContext, input: NoInput) -> None:
+        raise AssertionError("describe must not run the handler")
+
+    run.__name__ = output.__name__.removesuffix("Output").lower()
+    run.__annotations__ = {"ctx": AlgorithmContext, "input": NoInput, "return": output}
+    return algorithm(run)
+
+
 def _output_kind_provider():
     """One provider declaring every result kind the SDK can describe."""
-    provider = _provider()
-
-    @provider.algorithm
-    def produced(ctx: AlgorithmContext) -> VectorLayerInfo: ...
-    @provider.algorithm
-    def rendered(ctx: AlgorithmContext) -> RasterLayerInfo: ...
-    @provider.algorithm
-    def written(ctx: AlgorithmContext) -> FileRef: ...
-    @provider.algorithm
-    def foldered(ctx: AlgorithmContext) -> FolderOutput: ...
-    @provider.algorithm
-    def reported(ctx: AlgorithmContext) -> HtmlOutput: ...
-    @provider.algorithm
-    def counted(ctx: AlgorithmContext) -> float: ...
-    @provider.algorithm
-    def titled(ctx: AlgorithmContext) -> str: ...
-    @provider.algorithm
-    def flagged(ctx: AlgorithmContext) -> bool: ...
-    @provider.algorithm
-    def split(ctx: AlgorithmContext) -> MultipleLayers: ...
-
-    return provider
+    outputs = [
+        ProducedOutput,
+        RenderedOutput,
+        WrittenOutput,
+        FolderedOutput,
+        ReportedOutput,
+        CountedOutput,
+        TitledOutput,
+        FlaggedOutput,
+        SplitOutput,
+    ]
+    return Provider(
+        id="test",
+        title="Test provider",
+        algorithms=[_output_stub(output) for output in outputs],
+    )
 
 
 @dataclass(frozen=True)
@@ -405,20 +507,19 @@ def _file_refs():
 
 def _file_ref_handlers():
     """Three handlers returning the three ref kinds a result can declare."""
-    provider = _provider()
     ref, folder, report = _file_refs()
 
-    @provider.algorithm
-    def written(ctx: AlgorithmContext) -> FileRef:
-        return ref
+    @algorithm
+    def written(ctx: AlgorithmContext, input: NoInput) -> WrittenOutput:
+        return WrittenOutput(ref=ref)
 
-    @provider.algorithm
-    def foldered(ctx: AlgorithmContext) -> FolderOutput:
-        return folder
+    @algorithm
+    def foldered(ctx: AlgorithmContext, input: NoInput) -> FolderedOutput:
+        return FolderedOutput(folder=folder)
 
-    @provider.algorithm
-    def reported(ctx: AlgorithmContext) -> HtmlOutput:
-        return report
+    @algorithm
+    def reported(ctx: AlgorithmContext, input: NoInput) -> ReportedOutput:
+        return ReportedOutput(report=report)
 
     return written, foldered, reported, ref, folder, report
 
@@ -440,17 +541,18 @@ def _raster_result_rig():
     rasters, layers, project, scope = _raster_rig()
     layers.register(_source_layer_declaration())
     algorithms = FakeAlgorithms(FakeAlgorithmSetup(layers, scope))
-    provider = _provider()
 
-    @provider.algorithm
-    def rendered(ctx: AlgorithmContext) -> RasterLayerInfo:
-        return rasters.open_raster(Path("dem.tif"))
+    @algorithm
+    def rendered(ctx: AlgorithmContext, input: NoInput) -> RenderedOutput:
+        return RenderedOutput(raster=rasters.open_raster(Path("dem.tif")))
 
-    @provider.algorithm
-    def split(ctx: AlgorithmContext) -> MultipleLayers:
-        return (
-            layers.open_vector(Path("source.gpkg")),
-            layers.open_vector(Path("source.gpkg")),
+    @algorithm
+    def split(ctx: AlgorithmContext, input: NoInput) -> SplitOutput:
+        return SplitOutput(
+            layers=(
+                layers.open_vector(Path("source.gpkg")),
+                layers.open_vector(Path("source.gpkg")),
+            )
         )
 
     return rendered, split, _plugin_context(algorithms, project, scope), project
@@ -458,8 +560,8 @@ def _raster_result_rig():
 
 def test_invoke_runs_from_a_job_context() -> None:
     seen, observe, ctx, progress, clock, project, scope = _job_observe_rig()
-    output = invoke(observe, ctx, layer_id="layer-1")
-    assert project.layer_ids() == (output.id,)
+    output = invoke(observe, ctx, CentroidInput(layer_id="layer-1"))
+    assert project.layer_ids() == (output.layer.id,)
     # Left out, progress and cancellation are the job's own.
     assert (seen[0].progress, seen[0].cancellation) == (progress, clock)
     assert seen[0].scope is not scope
@@ -467,23 +569,26 @@ def test_invoke_runs_from_a_job_context() -> None:
 
 def test_invoke_runs_from_an_algorithm_context_for_composition() -> None:
     algorithms, _, project, scope = _declared()
-    provider = _provider()
     inner_contexts: list[AlgorithmContext] = []
 
-    @provider.algorithm
-    def inner(ctx: AlgorithmContext, layer_id: LayerInput) -> VectorLayerInfo:
+    @algorithm
+    def inner(ctx: AlgorithmContext, input: CentroidInput) -> CentroidOutput:
         inner_contexts.append(ctx)
-        return ctx.algorithms.execute(CentroidRequest(layer_id=layer_id))
+        return CentroidOutput(
+            layer=ctx.algorithms.execute(CentroidRequest(layer_id=input.layer_id))
+        )
 
-    @provider.algorithm
-    def outer(ctx: AlgorithmContext, layer_id: LayerInput) -> VectorLayerInfo:
-        return invoke(inner, ctx, add_to_project=False, layer_id=layer_id)
+    @algorithm
+    def outer(ctx: AlgorithmContext, input: CentroidInput) -> CentroidOutput:
+        return invoke(inner, ctx, input, add_to_project=False)
 
     output = invoke(
-        outer, _plugin_context(algorithms, project, scope), layer_id="layer-1"
+        outer,
+        _plugin_context(algorithms, project, scope),
+        CentroidInput(layer_id="layer-1"),
     )
 
-    assert project.layer_ids() == (output.id,)
+    assert project.layer_ids() == (output.layer.id,)
     assert inner_contexts[0].scope.closed
     assert algorithms.requests == [CentroidRequest(layer_id="layer-1")]
 
@@ -493,7 +598,7 @@ def test_a_job_context_without_processing_refuses_by_name() -> None:
     ctx = JobContext(progress=Silent(), cancellation=Clock(), scope=scope)
 
     with pytest.raises(QgisSdkUnsupportedCapabilityError, match="algorithms"):
-        invoke(centroid_layer, ctx, layer_id="layer-1")
+        invoke(centroid_layer, ctx, CentroidInput(layer_id="layer-1"))
 
 
 def test_adding_to_a_project_the_context_lacks_refuses_before_anything_runs() -> None:
@@ -503,37 +608,68 @@ def test_adding_to_a_project_the_context_lacks_refuses_before_anything_runs() ->
     )
 
     with pytest.raises(QgisSdkUnsupportedCapabilityError, match="project"):
-        invoke(centroid_layer, ctx, layer_id="layer-1")
+        invoke(centroid_layer, ctx, CentroidInput(layer_id="layer-1"))
 
     assert algorithms.requests == []
 
 
 def test_something_other_than_a_context_is_refused_with_the_new_shape() -> None:
     with pytest.raises(QgisSdkDeclarationError, match="PluginContext, JobContext"):
-        invoke(buffer_layer, BufferRequest(**BUFFER))  # type: ignore[arg-type]
+        invoke(
+            buffer_layer,
+            BufferRequest(**BUFFER),  # type: ignore[arg-type]
+            BufferInput(**BUFFER),
+        )
 
 
 @pytest.mark.parametrize(
-    ("inputs", "reason"),
+    ("values", "reason"),
     [
-        ({"layer_id": "layer-1", "distance_metres": 1.0}, "working_crs is required"),
-        ({**BUFFER, "extra": 1}, "unknown input 'extra'"),
-        ({**BUFFER, "distance_metres": "far"}, "distance_metres must be a number"),
-        ({**BUFFER, "layer_id": 3}, "layer_id must be a str layer id"),
-        ({**BUFFER, "distance_metres": True}, "distance_metres must be a number"),
+        (
+            {
+                "layer_id": "layer-1",
+                "distance_metres": "far",
+                "working_crs": "EPSG:3857",
+            },
+            "distance_metres must be a number",
+        ),
+        (
+            {"layer_id": 3, "distance_metres": 1.0, "working_crs": "EPSG:3857"},
+            "layer_id must be a str layer id",
+        ),
+        (
+            {
+                "layer_id": "layer-1",
+                "distance_metres": True,
+                "working_crs": "EPSG:3857",
+            },
+            "distance_metres must be a number",
+        ),
     ],
 )
 def test_inputs_of_the_wrong_shape_are_refused_before_anything_runs(
-    inputs, reason
+    values, reason
 ) -> None:
     algorithms, _, project, scope = _declared()
 
     with pytest.raises(QgisSdkAlgorithmRejectedError) as error:
-        invoke(buffer_layer, _plugin_context(algorithms, project, scope), **inputs)
+        invoke(
+            buffer_layer,
+            _plugin_context(algorithms, project, scope),
+            BufferInput(**values),
+        )
 
     assert error.value.request == "buffer"
     assert any(reason in item for item in error.value.reasons)
     assert (algorithms.requests, project.layer_ids()) == ([], ())
+
+
+def test_an_input_schema_refuses_missing_and_unknown_fields() -> None:
+    with pytest.raises(QgisSdkDeclarationError, match="missing field"):
+        BufferInput(layer_id="layer-1", distance_metres=1.0)
+
+    with pytest.raises(QgisSdkDeclarationError, match="unknown field"):
+        BufferInput(**BUFFER, extra=1)
 
 
 def test_a_refusal_reports_every_reason_at_once() -> None:
@@ -543,11 +679,10 @@ def test_a_refusal_reports_every_reason_at_once() -> None:
         invoke(
             buffer_layer,
             _plugin_context(algorithms, project, scope),
-            layer_id=1,
-            extra=True,
+            BufferInput(layer_id=1, distance_metres="far", working_crs=3),
         )
 
-    assert len(error.value.reasons) == 4
+    assert len(error.value.reasons) == 3
 
 
 def test_the_function_still_has_the_last_word_on_the_values() -> None:
@@ -557,7 +692,7 @@ def test_the_function_still_has_the_last_word_on_the_values() -> None:
         invoke(
             buffer_layer,
             _plugin_context(algorithms, project, scope),
-            **{**BUFFER, "working_crs": "  "},
+            BufferInput(**{**BUFFER, "working_crs": "  "}),
         )
 
     assert "working_crs is required" in error.value.reasons[0]
@@ -571,8 +706,8 @@ def test_cancellation_before_the_operation_starts_runs_nothing() -> None:
         invoke(
             buffer_layer,
             _plugin_context(algorithms, project, scope),
+            BufferInput(**BUFFER),
             cancellation=Clock(cancelled=True),
-            **BUFFER,
         )
 
     assert error.value.algorithm_id == "buffer"
@@ -582,21 +717,20 @@ def test_cancellation_before_the_operation_starts_runs_nothing() -> None:
 def test_cancellation_after_the_operation_keeps_the_output_out_of_the_project() -> None:
     algorithms, _, project, scope = _declared()
     clock = Clock()
-    provider = _provider()
 
-    @provider.algorithm
-    def cancel_after(ctx: AlgorithmContext, value: str) -> VectorLayerInfo:
+    @algorithm
+    def cancel_after(ctx: AlgorithmContext, input: ValueInput) -> LayerOutput:
         output = ctx.algorithms.execute(CentroidRequest(layer_id="layer-1"))
         clock.cancelled = True
-        return output
+        return LayerOutput(layer=output)
 
     with pytest.raises(QgisSdkAlgorithmCancelledError):
         invoke(
             cancel_after,
             _plugin_context(algorithms, project, scope),
+            ValueInput(value="x"),
             cancellation=clock,
             progress=Silent(),
-            value="x",
         )
 
     assert project.layer_ids() == ()
@@ -604,14 +738,15 @@ def test_cancellation_after_the_operation_keeps_the_output_out_of_the_project() 
 
 def test_a_failing_algorithm_leaves_the_project_untouched() -> None:
     algorithms, _, project, scope = _declared()
-    provider = _provider()
 
-    @provider.algorithm
-    def failing(ctx: AlgorithmContext, value: str) -> VectorLayerInfo:
+    @algorithm
+    def failing(ctx: AlgorithmContext, input: ValueInput) -> LayerOutput:
         raise QgisSdkValidationIssueError("boom")
 
     with pytest.raises(QgisSdkValidationIssueError):
-        invoke(failing, _plugin_context(algorithms, project, scope), value="x")
+        invoke(
+            failing, _plugin_context(algorithms, project, scope), ValueInput(value="x")
+        )
 
     assert project.layer_ids() == ()
 
@@ -622,14 +757,15 @@ class QgisSdkValidationIssueError(Exception):
 
 def test_a_result_of_the_wrong_type_is_refused_and_not_added() -> None:
     algorithms, _, project, scope = _declared()
-    provider = _provider()
 
-    @provider.algorithm
-    def wrong(ctx: AlgorithmContext, value: str) -> VectorLayerInfo:
+    @algorithm
+    def wrong(ctx: AlgorithmContext, input: ValueInput) -> LayerOutput:
         return "not a layer"  # type: ignore[return-value]
 
     with pytest.raises(QgisSdkDeclarationError, match="not the declared"):
-        invoke(wrong, _plugin_context(algorithms, project, scope), value="x")
+        invoke(
+            wrong, _plugin_context(algorithms, project, scope), ValueInput(value="x")
+        )
 
     assert project.layer_ids() == ()
 
@@ -640,25 +776,26 @@ def test_invoking_after_the_owner_scope_closed_is_refused() -> None:
     scope.close()
 
     with pytest.raises(QgisSdkScopeClosedError):
-        invoke(buffer_layer, ctx, **BUFFER)
+        invoke(buffer_layer, ctx, BufferInput(**BUFFER))
 
 
 def test_progress_is_handed_to_the_context_unchanged() -> None:
     seen: list[Any] = []
-    provider = _provider()
 
-    @provider.algorithm
-    def reporting(ctx: AlgorithmContext, value: str) -> VectorLayerInfo:
+    @algorithm
+    def reporting(ctx: AlgorithmContext, input: ValueInput) -> LayerOutput:
         seen.append(ctx.progress)
-        return ctx.algorithms.execute(CentroidRequest(layer_id="layer-1"))
+        return LayerOutput(
+            layer=ctx.algorithms.execute(CentroidRequest(layer_id="layer-1"))
+        )
 
     algorithms, _, project, scope = _declared()
     progress = Silent()
     invoke(
         reporting,
         _plugin_context(algorithms, project, scope),
+        ValueInput(value="x"),
         progress=progress,
-        value="x",
     )
 
     assert seen == [progress]
@@ -674,9 +811,9 @@ def test_a_function_can_be_called_directly_with_a_fake_context() -> None:
         services=AlgorithmServices(algorithms=algorithms),
     )
 
-    output = centroid_layer(ctx, layer_id="layer-1")
+    output = centroid_layer(ctx, CentroidInput(layer_id="layer-1"))
 
-    assert output.geometry_type == "point"
+    assert output.layer.geometry_type == "point"
     assert algorithms.requests == [CentroidRequest(layer_id="layer-1")]
 
 
@@ -779,32 +916,31 @@ def test_every_output_kind_describes_its_result_kind() -> None:
 
 def test_a_value_result_comes_back_as_the_value_and_leaves_the_project() -> None:
     algorithms, _, project, scope = _declared()
-    provider = _provider()
 
-    @provider.algorithm
-    def counted(ctx: AlgorithmContext) -> float:
-        return 4.5
+    @algorithm
+    def counted(ctx: AlgorithmContext, input: NoInput) -> CountedOutput:
+        return CountedOutput(value=4.5)
 
-    @provider.algorithm
-    def titled(ctx: AlgorithmContext) -> str:
-        return "report title"
+    @algorithm
+    def titled(ctx: AlgorithmContext, input: NoInput) -> TitledOutput:
+        return TitledOutput(value="report title")
 
-    @provider.algorithm
-    def flagged(ctx: AlgorithmContext) -> bool:
-        return True
+    @algorithm
+    def flagged(ctx: AlgorithmContext, input: NoInput) -> FlaggedOutput:
+        return FlaggedOutput(value=True)
 
     context = _plugin_context(algorithms, project, scope)
-    assert invoke(counted, context) == 4.5
-    assert invoke(titled, context) == "report title"
-    assert invoke(flagged, context) is True
+    assert invoke(counted, context, NoInput()).value == 4.5
+    assert invoke(titled, context, NoInput()).value == "report title"
+    assert invoke(flagged, context, NoInput()).value is True
     assert project.layer_ids() == ()
 
 
 def test_a_file_result_comes_back_as_the_ref_the_handler_made() -> None:
     rig = _file_ref_rig()
-    assert invoke(rig.written, rig.context) is rig.ref
-    assert invoke(rig.foldered, rig.context) is rig.folder
-    assert invoke(rig.reported, rig.context) is rig.report
+    assert invoke(rig.written, rig.context, NoInput()).ref is rig.ref
+    assert invoke(rig.foldered, rig.context, NoInput()).folder is rig.folder
+    assert invoke(rig.reported, rig.context, NoInput()).report is rig.report
     assert rig.project.layer_ids() == ()
 
 
@@ -820,8 +956,8 @@ def _source_layer_declaration() -> VectorLayerDeclaration:
 
 def test_a_raster_or_layers_result_adds_every_produced_layer() -> None:
     rendered, split, context, project = _raster_result_rig()
-    produced = invoke(rendered, context)
-    parts = invoke(split, context)
+    produced = invoke(rendered, context, NoInput()).raster
+    parts = invoke(split, context, NoInput()).layers
     assert produced.kind == "raster"
     assert len(parts) == 2
     assert project.layer_ids() == (produced.id, parts[0].id, parts[1].id)
@@ -829,20 +965,19 @@ def test_a_raster_or_layers_result_adds_every_produced_layer() -> None:
 
 def test_a_result_of_the_wrong_kind_is_refused_by_name() -> None:
     algorithms, _, project, scope = _declared()
-    provider = _provider()
 
-    @provider.algorithm
-    def counted(ctx: AlgorithmContext) -> float:
-        return "not a number"  # type: ignore[return-value]
+    @algorithm
+    def counted(ctx: AlgorithmContext, input: NoInput) -> CountedOutput:
+        return CountedOutput(value="not a number")  # type: ignore[arg-type]
 
     with pytest.raises(QgisSdkDeclarationError, match="the number it produced"):
-        invoke(counted, _plugin_context(algorithms, project, scope))
+        invoke(counted, _plugin_context(algorithms, project, scope), NoInput())
 
-    @provider.algorithm
-    def split(ctx: AlgorithmContext) -> MultipleLayers:
-        return ("not a layer",)  # type: ignore[return-value]
+    @algorithm
+    def split(ctx: AlgorithmContext, input: NoInput) -> SplitOutput:
+        return SplitOutput(layers=("not a layer",))  # type: ignore[arg-type]
 
     with pytest.raises(QgisSdkDeclarationError, match="the MultipleLayers it produced"):
-        invoke(split, _plugin_context(algorithms, project, scope))
+        invoke(split, _plugin_context(algorithms, project, scope), NoInput())
 
     assert project.layer_ids() == ()

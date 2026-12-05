@@ -41,7 +41,7 @@ from qgis_sdk.models import (
 )
 from qgis_sdk.services import Cancellation, Progress
 
-from .algorithms import buffer_layer
+from .algorithms import BufferInput, buffer_layer
 
 
 def _buffer_phase1(output, self):
@@ -93,13 +93,15 @@ class LocalGisWorkflow:
         output = invoke(
             buffer_layer,
             self.ctx,
+            BufferInput(
+                layer_id=layer_id,
+                distance_metres=distance_metres,
+                working_crs=working_crs,
+            ),
             progress=values.progress,
             cancellation=values.cancellation,
             add_to_project=False,
-            layer_id=layer_id,
-            distance_metres=distance_metres,
-            working_crs=working_crs,
-        )
+        ).layer
         self.ctx.styles.apply_style(output.id, self.OUTPUT_STYLE)
         return _buffer_phase1(output, self)
 

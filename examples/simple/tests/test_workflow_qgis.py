@@ -212,7 +212,11 @@ def test_centroid_runs_the_generated_request_against_real_processing(
 
     source = desktop.runtime.actions["open_fixture"]()
 
-    output = invoke(centroid_layer, desktop.runtime.instance.ctx, layer_id=source.id)
+    from simple.algorithms import CentroidInput
+
+    output = invoke(
+        centroid_layer, desktop.runtime.instance.ctx, CentroidInput(layer_id=source.id)
+    ).layer
 
     assert output.id != source.id
     assert output.geometry_type == "point"

@@ -45,11 +45,14 @@ def test_the_plugin_lists_the_provider_and_wires_the_action() -> None:
     plugin_module = content_of(plan, "demo_tools/plugin.py")
     algorithms = content_of(plan, "demo_tools/algorithms.py")
 
-    assert "app.add_provider(algorithms.provider)" in plugin_module
+    assert "providers=[algorithms.provider]" in plugin_module
     assert '@app.action(id="buffer"' in plugin_module
     assert "invoke(" in plugin_module
-    assert 'Provider(id="demo_tools", title="Demo Tools")' in algorithms
-    assert "@provider.algorithm(" in algorithms
+    assert (
+        'Provider(id="demo_tools", title="Demo Tools", algorithms=[buffer_layer])'
+        in algorithms
+    )
+    assert "@algorithm(" in algorithms
     assert "def buffer_layer(" in algorithms
     assert "ctx: AlgorithmContext" in algorithms
     for module in (plugin_module, algorithms):

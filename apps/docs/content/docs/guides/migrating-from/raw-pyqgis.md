@@ -18,7 +18,7 @@ the plumbing around it.
 | `QAction` created and `connect`ed by hand | `@app.action(id=..., title=...)` |
 | `iface.messageBar().pushMessage(...)` | `ctx.notifications.warning(...)`, `ctx.notifications.success(...)` |
 | `QgsProject.instance()` and its layer registry | `ctx.project`, `ctx.layers` |
-| `QgsProcessingProvider` subclass with `loadAlgorithms`, and `QgsProcessingAlgorithm` subclasses | `Provider` plus `@provider.algorithm` on plain functions |
+| `QgsProcessingProvider` subclass with `loadAlgorithms`, and `QgsProcessingAlgorithm` subclasses | `Provider(id=..., title=..., algorithms=[...])` over plain functions under `@algorithm` |
 | `iface.activeLayer()` | the layer id an action takes as an input |
 | `metadata.txt` written and versioned by hand | rendered from the declaration at build time |
 | `QgsApplication` stubs in your tests | `qgis-sdk test`, whose fakes come with the kit |
@@ -63,17 +63,28 @@ the plumbing around it.
    ```
 
 5. Move the Processing algorithms from class methods to decorated functions
-   (decision-42); `describe_algorithm` and the Processing description come from
-   the signature and the docstring:
+   (decision-87); `describe_algorithm` and the Processing description come from
+   the Schemas and the docstring:
 
    ```python
+   from qgis_sdk.algorithms import algorithm
+   from qgis_sdk.declarations import Schema
    from qgis_sdk.providers import Provider
 
-   provider = Provider(id="field_tools", title="Field tools")
+   class BufferGridInput(Schema):
+       layer_id: str
+       spacing: float
 
-   @provider.algorithm(id="buffer_grid", title="Buffer to grid")
-   def buffer_grid(ctx: AlgorithmContext, layer_id: str, spacing: float) -> str:
+   class BufferGridOutput(Schema):
+       layer: VectorLayerInfo
+
+   @algorithm(id="buffer_grid", title="Buffer to grid")
+   def buffer_grid(ctx: AlgorithmContext, input: BufferGridInput) -> BufferGridOutput:
        """Buffer a layer and snap the result to a grid."""
+
+   provider = Provider(
+       id="field_tools", title="Field tools", algorithms=[buffer_grid]
+   )
    ```
 
 6. Run the gates, then delete the hand-written `metadata.txt`, the `QAction`

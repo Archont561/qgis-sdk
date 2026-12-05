@@ -213,7 +213,11 @@ def test_centroid_runs_the_generated_request_and_the_fake_records_it(
 
     source = fake_host.runtime.actions["open_fixture"]()
 
-    output = invoke(centroid_layer, fake_host.context, layer_id=source.id)
+    from simple.algorithms import CentroidInput
+
+    output = invoke(
+        centroid_layer, fake_host.context, CentroidInput(layer_id=source.id)
+    ).layer
 
     assert output.name == "centroids"
     assert output.geometry_type == "point"

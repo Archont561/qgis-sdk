@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 from qgis_sdk import QgisSdkPlugin, describe
+from qgis_sdk.algorithms import algorithm
 from qgis_sdk.bindings import describe_bindings
 from qgis_sdk.console import (
     ConsoleSession,
@@ -34,6 +35,7 @@ from qgis_sdk.core import (
     PluginServices,
     ResourceScope,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.environment import DEV_REQUEST_ENV
 from qgis_sdk.models import (
     CentroidRequest,
@@ -68,7 +70,29 @@ class LayerPanel(Dialog):
         return object()
 
 
-tools = QgisSdkPlugin(id="field_tools", title="Field tools")
+class CentroidInput(Schema):
+    layer_id: LayerInput
+
+
+class CentroidOutput(Schema):
+    layer: VectorLayerInfo
+
+
+@algorithm(id="centroid", title="Centroid")
+def centroid(ctx: AlgorithmContext, input: CentroidInput) -> CentroidOutput:
+    """Replace geometries with their centroid."""
+    return CentroidOutput(
+        layer=ctx.algorithms.execute(CentroidRequest(layer_id=input.layer_id))
+    )
+
+
+counter_provider = Provider(
+    id="field_tools", title="Field tools", algorithms=[centroid]
+)
+
+tools = QgisSdkPlugin(
+    id="field_tools", title="Field tools", providers=[counter_provider]
+)
 tools.surface(BufferDialog)
 tools.surface(LayerPanel)
 
@@ -87,18 +111,6 @@ def buffer_layer(ctx: PluginContext, distance: float, layer_id: str = "roads") -
 def ticks(ctx: PluginContext, payload: int) -> int:
     raise AssertionError("a console never calls a stream factory")
     yield payload
-
-
-counter_provider = Provider(id="field_tools", title="Field tools")
-
-
-@counter_provider.algorithm(id="centroid", title="Centroid")
-def centroid(ctx: AlgorithmContext, layer_id: LayerInput) -> VectorLayerInfo:
-    """Replace geometries with their centroid."""
-    return ctx.algorithms.execute(CentroidRequest(layer_id=layer_id))
-
-
-tools.add_provider(counter_provider)
 
 
 class FakeSurfaces:

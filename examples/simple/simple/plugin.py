@@ -56,8 +56,7 @@ ELEVATION = Path(__file__).resolve().parent / "data" / "elevation.asc"
 EXPORT_DIRECTORY_KEY = "export_directory"
 
 
-app = QgisSdkPlugin(id=PLUGIN_ID, title=TITLE)
-app.add_provider(algorithms.provider)
+app = QgisSdkPlugin(id=PLUGIN_ID, title=TITLE, providers=[algorithms.provider])
 for surface in surfaces.surfaces:
     app.surface(surface)
 
