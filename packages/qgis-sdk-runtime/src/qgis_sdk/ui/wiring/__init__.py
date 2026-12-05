@@ -1,18 +1,15 @@
-"""``@on`` and ``@subscribe``: connect a surface's methods after ``build()``.
+"""``@subscribe`` and the signal wires: connect a surface's methods after ``build()``.
 
-decision-55 keeps decorators to marking: ``@on("distance").changed`` and
-``@subscribe("progress")`` attach a record and ``describe()`` to the method,
-without wrapping it, so a test calls it directly with a fake
+Element wiring is decorator-only on the roots that exist (decision-87): a
+declared component by its class-var binding (``@export.clicked``), a widget
+inside a Designer tree by kind and id (``@tree.button("run").clicked``), and
+a runtime handle the same way as the binding. ``@subscribe("progress")``
+marks a stream subscription. Each attaches a record and ``describe()`` to
+the method without wrapping it, so a test calls it directly with a fake
 context. Once the host (or :func:`qgis_sdk.testing.build_surface`) has the
-built tree, :func:`wire_surface` reads the records, finds each named node
-- a catalogue component by ``name`` or a Qt widget by ``objectName`` in a
-hand-built or ``.ui``-loaded tree - connects the method, and registers the
-disconnects with the view's scope, so a closed window hears nothing more.
-
-``@on(name)`` offers the signals the catalogue speaks - ``changed``,
-``clicked``, ``toggled``, ``edited``, ``accepted``, ``cancelled``,
-``finished``, ``selected`` - and ``@on(name, "textEdited")`` names a Qt
-signal of a widget directly.
+built tree, :func:`wire_surface` reads the records, resolves each target,
+connects the method, and registers the disconnects with the view's scope,
+so a closed window hears nothing more.
 """
 
 from __future__ import annotations
@@ -27,16 +24,13 @@ from qgis_sdk.declarations import (
 )
 
 from ._connect import wire_surface, wires_of
-from ._markers import OnMarker, on, subscribe
-from ._types import ON_SIGNALS, Wire, WiringDescription
+from ._markers import subscribe
+from ._types import Wire, WiringDescription
 
 __all__ = [
-    "ON_SIGNALS",
     "WIRES_ATTRIBUTE",
-    "OnMarker",
     "Wire",
     "WiringDescription",
-    "on",
     "subscribe",
     "wire_surface",
     "wires_of",

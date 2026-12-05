@@ -1,4 +1,4 @@
-"""Surfaces declared as class attributes, with ``@on(component)`` (decision-55).
+"""Surfaces declared as class attributes, wired by their class-var binding (decision-87).
 
 The imperative form stays: ``build()`` returns a tree of named components.
 The declarative form drops the names and the method: components assigned
@@ -30,7 +30,6 @@ from qgis_sdk.ui import (
     Row,
     Tabs,
     Text,
-    on,
     snapshot_names,
     ui_snapshot,
     wires_of,
@@ -46,10 +45,8 @@ from qgis_sdk.ui.declarative import (
 def _on_with_a_component_phase1(elsewhere):
     elsewhere.dispose()
 
-    with pytest.raises(QgisSdkUiError, match="name of a node or a component"):
-        on(object())  # type: ignore[arg-type]
-    with pytest.raises(AttributeError, match="@on\\(clear\\) has no signal"):
-        getattr(on(Results.clear), "hovered")  # noqa: B009
+    with pytest.raises(AttributeError, match="hovered"):
+        getattr(Results.clear, "hovered")  # noqa: B009
 
 
 @pytest.fixture
@@ -164,7 +161,7 @@ class Results(Dock, area="right"):
     log = LogView()
     log_group = Group([log], label="Log", collapsible=True)
 
-    @on(clear).clicked
+    @clear.clicked
     def cleared(self) -> None:
         self.rows.set_rows([])
         self.clicks = getattr(self, "clicks", 0) + 1
@@ -234,7 +231,7 @@ def test_a_single_root_is_returned_as_is_and_nothing_declared_still_refuses(
     class Nothing(Dialog):
         pass
 
-    with pytest.raises(NotImplementedError, match="must return the widget"):
+    with pytest.raises(NotImplementedError, match="must return the assembled node"):
         build_surface(Nothing, fake_ui_context())
 
 
@@ -266,7 +263,7 @@ def test_a_widget_instance_cannot_be_declared_on_the_class() -> None:
         materialise(Holds())
 
 
-# -- @on(component) --------------------------------------------------------------------
+# -- the binding form --------------------------------------------------------------------
 
 
 def test_on_accepts_the_component_and_wires_to_the_instance_s_copy(
@@ -288,7 +285,7 @@ def test_on_accepts_the_component_and_wires_to_the_instance_s_copy(
     assert dock.clicks == 1
 
 
-def test_on_with_a_component_the_class_does_not_declare_is_refused(
+def test_a_binding_the_class_does_not_declare_is_refused(
     ctx: UiContext,
 ) -> None:
     elsewhere = Button("elsewhere", text="x")
@@ -296,7 +293,7 @@ def test_on_with_a_component_the_class_does_not_declare_is_refused(
     class Wrong(Dialog):
         note = Text()
 
-        @on(elsewhere).clicked
+        @elsewhere.clicked
         def clicked(self) -> None: ...
 
     with pytest.raises(QgisSdkUiError, match="not declared on Wrong"):
@@ -308,7 +305,7 @@ def test_on_with_a_component_the_class_does_not_declare_is_refused(
         def build(self, ctx) -> Column:
             return Column("root", [self.note, elsewhere])
 
-        @on(elsewhere).clicked
+        @elsewhere.clicked
         def clicked(self) -> None:
             self.hit = True
 

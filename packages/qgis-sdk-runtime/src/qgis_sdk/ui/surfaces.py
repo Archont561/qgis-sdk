@@ -43,7 +43,6 @@ from qgis_sdk.declarations import (
     register_predicate_describer,
     validate_given,
 )
-from qgis_sdk.models import QgisSdkUiError
 
 if TYPE_CHECKING:
     from qgis_sdk.core.contexts import UiContext
@@ -58,7 +57,6 @@ __all__ = [
     "is_dock",
     "is_surface_class",
     "is_widget_surface",
-    "load_ui",
 ]
 
 #: Where a ``Dock`` may sit; the names QGIS uses, not Qt's enum.
@@ -83,15 +81,31 @@ class Surface:
         initial: What the instance was handed before ``build``.
     """
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Validate what the class body declared, the moment it is defined.
+
+        Tree wires are checked against the Designer file the tree names: an
+        unknown id, or a widget of the wrong kind, fails here rather than
+        when a window opens (decision-87).
+
+        Args:
+            kwargs: Class keywords the subclass was given (``area=``...).
+        """
+        super().__init_subclass__(**kwargs)
+        from qgis_sdk.ui.components import TreeTarget
+        from qgis_sdk.ui.wiring import wires_of
+
+        for _method, wire in wires_of(cls):
+            target = wire.target
+            if isinstance(target, TreeTarget):
+                target.tree.resolve_for(cls)
+                target.tree.validate_id(target.element_id, target.kind)
+
     kind: ClassVar[SurfaceKind]
     #: The window title; derived from the class name when left ``None``.
     title: ClassVar[str | None] = None
     #: An explicit surface id; derived from the class name when left ``None``.
     id: ClassVar[str | None] = None
-    #: A Qt Designer file, relative to the class's module, that the default
-    #: ``build()`` loads; ``@on`` names then refer to its ``objectName``s.
-    ui: ClassVar[str | None] = None
-
     ctx: UiContext
     initial: Mapping[str, Any]
 
@@ -104,8 +118,6 @@ class Surface:
         declared inputs seeded from ``initial`` by name), and refuses when
         there is neither.
         """
-        if self.ui is not None:
-            return load_ui(type(self))
         from .declarative import apply_initial, declared_root
 
         root = declared_root(self)
@@ -113,9 +125,9 @@ class Surface:
             apply_initial(self)
             return root
         raise NotImplementedError(
-            f"{type(self).__name__}.build() must return the widget to show, "
-            "or the class must name a Designer file in `ui` or declare "
-            "components as class attributes"
+            f"{type(self).__name__}.build() must return the assembled node, "
+            "or the class must declare components as class attributes "
+            "(a `tree = UITree(...)` counts)"
         )
 
     def on_accept(self) -> Any:
@@ -187,31 +199,6 @@ class SurfaceDescription:
     area: str | None
     modal: bool
     bindings: tuple[Any, ...] = field(default=(), repr=False, compare=False)
-
-
-def load_ui(cls: type, parent: Any = None) -> Any:
-    """Load the Designer file ``cls.ui`` names into a widget; needs QGIS.
-
-    Args:
-        cls: The surface class whose ``ui`` is loaded.
-        parent: The widget to parent the loaded widget to, or ``None``.
-    """
-    import importlib
-
-    from .components import NATIVE_CATALOGUE
-    from .uifile import resolve_ui_path
-
-    ui = getattr(cls, "ui", None)
-    if not isinstance(ui, str) or not ui:
-        raise QgisSdkUiError(f"{cls.__name__} names no Designer file in `ui`")
-    path = resolve_ui_path(cls, ui)
-    if not path.is_file():
-        raise QgisSdkUiError(f"{cls.__name__}.ui = {ui!r}: {path} does not exist")
-    try:
-        catalogue = importlib.import_module(NATIVE_CATALOGUE)
-    except ImportError as error:
-        raise QgisSdkUiError(f"loading {path.name} needs QGIS: {error}") from error
-    return catalogue.load_ui(path, parent)
 
 
 def is_surface_class(value: object) -> bool:

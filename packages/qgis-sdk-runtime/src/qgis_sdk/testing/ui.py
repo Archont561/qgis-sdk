@@ -91,12 +91,7 @@ def _build_surface_tail1(**values):
     materialise(instance)  # the declared components, as this window's copies
     instance.ctx = ctx
     instance.initial = MappingProxyType(dict(initial or {}))
-    if surface.ui is not None and _uses_default_build(surface):
-        # The Designer file as declared names, not widgets: ``@on`` wires to
-        # fake signals a test emits.
-        root: Any = fake_ui_tree(resolve_ui_path(surface, surface.ui))
-    else:
-        root = instance.build(ctx)
+    root = instance.build(ctx)
     if isinstance(root, Component) and not root.attached:
         root.attach(ctx)
     wire_surface(instance, root, ctx)
@@ -111,7 +106,6 @@ from qgis_sdk.models import QgisSdkUiError
 from qgis_sdk.ui.components import Component
 from qgis_sdk.ui.declarative import materialise
 from qgis_sdk.ui.surfaces import Surface, describe_surface, is_surface_class
-from qgis_sdk.ui.uifile import fake_ui_tree, resolve_ui_path
 from qgis_sdk.ui.wiring import wire_surface
 
 __all__ = [
@@ -307,6 +301,3 @@ def build_surface(
         )
     return _build_surface_tail1(**{**globals(), **locals()})
 
-
-def _uses_default_build(surface: type) -> bool:
-    return surface.build is Surface.build
