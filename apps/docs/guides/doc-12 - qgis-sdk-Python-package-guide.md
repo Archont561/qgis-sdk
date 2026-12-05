@@ -684,9 +684,9 @@ is derived over *the request's* scope, and the request drives it.
 ```python
 @filter()
 def schedule(ctx: ServerContext, request: ServerRequest, response: ServerResponse):
-    handle = ctx.jobs.summarise.delay(layer="parcels")   # this request's job
+    handle = ctx.jobs.summarise.delay(input=SummariseInput(layer="parcels"))
     handle.on_cancelled(lambda: ctx.log.info("stopped with the response"))
-    ctx.jobs.plugin.rebuild_index.delay()                # outlives the request
+    ctx.jobs.plugin.rebuild_index.delay(input=RebuildInput())  # outlives the request
 ```
 
 | Moment | What happens |
@@ -3234,7 +3234,8 @@ scoped and
 [decision-65](../../../backlog/decisions/decision-65%20-%20Run-registered-jobs-on-workers-with-owner-scoped-named-submission.md)
 worker-first: a job is a decorated plain function whose first parameter is the
 injected `WorkerContext` and whose second is one Schema input, and submission
-is `ctx.jobs.<name>.delay(**fields)` with a handle typed end to end.
+is `ctx.jobs.<name>.delay(input=...)` - an instance of that input Schema -
+with a handle typed end to end.
 Since 0.9.0 the driving thread submits, validates and delivers but never calls
 your function. `qgis_sdk.jobs` is QGIS-free: the host drives `tick()` from
 whatever event loop it already has.
@@ -3269,7 +3270,7 @@ app.jobs = {"add": add}  # what an action reaches as `ctx.jobs.add`
 
 @app.action(id="sum", title="Sum")
 def sum_action(ctx: PluginContext, left: int, right: int) -> JobHandle:
-    handle = ctx.jobs.add.delay(left=left, right=right)  # returns at once
+    handle = ctx.jobs.add.delay(input=SumInput(left=left, right=right))
     ctx.jobs.watch(
         handle,
         on_progress=lambda fraction: bar.setValue(int(fraction * 100)),
@@ -3341,10 +3342,11 @@ below). An
 with the migration it needs. `JobDescription.asynchronous` stays in the
 transport description and is always `False` since 0.9.0, so a 0.8 reader still
 parses one.
-Keywords that do not fit the signature - missing, unexpected or of the wrong
-shape - are refused by `delay` with `QgisSdkJobRejectedError` naming every
-problem before anything runs; positional arguments are a `TypeError`; a
-result of the wrong type fails the job, not the tick.
+The submission carries an instance of the input Schema: a missing or unknown
+field is refused where it is constructed (`QgisSdkDeclarationError`), a value
+of the wrong shape is refused by `delay` with `QgisSdkJobRejectedError`
+naming every problem before anything runs; positional arguments are a
+`TypeError`; a result of the wrong type fails the job, not the tick.
 :::
 :::accordion title="What may a job body touch?"
 The whole body runs on a worker thread (decision-65), so it is handed a
@@ -3394,12 +3396,12 @@ def add(ctx: JobContext, a: int, b: int) -> SumResult:
     return SumResult(a + b)
 
 
-handle = ctx.jobs.bind(add).delay(a=1, b=2)
+handle = ctx.jobs.bind(add).delay(input=SumInput(a=1, b=2))
 ```
 
 Move `self.ctx` to the injected `ctx` argument, wrap the inputs in one
-Schema class and pass it as the second argument, and call `delay` with the
-Schema's fields as keywords. A class handed to `@job` or `bind` is refused
+Schema class and pass it as the second argument, and call `delay(input=...)`
+with an instance of that Schema. A class handed to `@job` or `bind` is refused
 with a message that points here.
 
 ### Three rules decide everything else
@@ -3512,10 +3514,10 @@ staged - and `ThreadWorkers` is a real `ThreadPoolExecutor`. The evidence is
 succeeded:
 
 ```python
-prepare = ctx.jobs.load_layer.delay(layer_id=layer_id)
+prepare = ctx.jobs.load_layer.delay(input=LoadInput(layer_id=layer_id))
 
-second = ctx.jobs.after(prepare).run_report.delay(output=path)
-# the same thing, chained: ctx.jobs.run_report.after(prepare).delay(output=path)
+second = ctx.jobs.after(prepare).run_report.delay(input=ReportInput(output=path))
+# chained: ctx.jobs.run_report.after(prepare).delay(input=ReportInput(output=path))
 ```
 
 The ordering is enforced before the dependent body is handed to a worker, so it
@@ -3560,7 +3562,7 @@ before `delay`, apply GUI changes in `on_success`/`on_failure`/`on_cancelled`,
 and poll `ctx.cancellation.is_cancelled()` in a loop rather than expecting an
 interrupt. Naming is the other half: the plugin declares what it exposes
 (`app.jobs = {"add": add}`) and an action submits with
-`ctx.jobs.add.delay(left=1, right=2)`, and `ctx.jobs.parent` is now
+`ctx.jobs.add.delay(input=SumInput(left=1, right=2))`, and `ctx.jobs.parent` is now
 `ctx.jobs.plugin`. `qgis-sdk check` reports `JOB001`/`JOB002`, with `JOB003` as
 a warning; fix the body, not the guard.
 

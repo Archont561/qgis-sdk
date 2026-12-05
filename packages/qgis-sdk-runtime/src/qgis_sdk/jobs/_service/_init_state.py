@@ -184,7 +184,7 @@ def _init_phase1(runtime, scope, self):
     scope.on_quiesce(self.quiesce, resume=self.resume)
 
 
-def submit_phase1(arguments, bound, description, runtime, self):
+def submit_phase1(input, bound, description, runtime, self):
     number = runtime.counters.get(description.id, 0) + 1
     runtime.counters[description.id] = number
     attempt = _Attempt(
@@ -194,7 +194,7 @@ def submit_phase1(arguments, bound, description, runtime, self):
         logical_id=f"{description.id}#{number}",
         prerequisites=bound.prerequisites,
     )
-    coroutine = run_attempt(attempt, bound.function, dict(arguments))
+    coroutine = run_attempt(attempt, bound.function, input)
     try:
         attempt._job = runtime.scheduler.submit(coroutine)
     except BaseException:
@@ -290,9 +290,9 @@ class After:
         """Bind a job, ordered behind the prerequisites."""
         return self._service.bind(function).after(*self._prerequisites)
 
-    def delay(self, function: Callable[..., Any], /, **arguments: Any) -> JobHandle:
-        """``bind(function).delay(**arguments)``, ordered behind the prerequisites."""
-        return self.bind(function).delay(**arguments)
+    def delay(self, function: Callable[..., Any], /, *, input: Any) -> JobHandle:
+        """``bind(function).delay(input=input)``, ordered behind the prerequisites."""
+        return self.bind(function).delay(input=input)
 
     def __getattr__(self, name: str) -> Any:
         """Reach a declared job by name (TASK-116), ordered behind the prerequisites."""

@@ -106,7 +106,7 @@ class TestJobService:
         scope = ResourceScope()
         workers = FakeWorkers()
         jobs = JobService(scope, workers=workers)
-        handle = jobs.bind(double).delay(value=21)
+        handle = jobs.bind(double).delay(input=ValueInput(value=21))
         jobs.tick()  # the job is now waiting on the worker
 
         outcome = scope.quiesce()
@@ -125,7 +125,7 @@ class TestJobService:
         workers = FakeWorkers()
         jobs = JobService(scope, workers=workers)
         view = jobs.scoped(scope.child())
-        view.bind(double).delay(value=1)
+        view.bind(double).delay(input=ValueInput(value=1))
         jobs.tick()
 
         assert scope.quiesce().refused
@@ -150,7 +150,7 @@ class TestPluginRuntime:
         runtime.start()
         workers = FakeWorkers()
         jobs = JobService(scope, workers=workers)
-        jobs.bind(double).delay(value=1)
+        jobs.bind(double).delay(input=ValueInput(value=1))
         jobs.tick()
 
         outcome = runtime.quiesce()
@@ -160,7 +160,7 @@ class TestPluginRuntime:
         assert runtime.state is PluginRuntimeState.RUNNING
         runtime.resume()
         assert (
-            jobs.bind(double).delay(value=2).status.value == "queued"
+            jobs.bind(double).delay(input=ValueInput(value=2)).status.value == "queued"
         )  # accepting work again
 
     def test_a_plugin_that_is_not_running_refuses_with_its_state(self) -> None:

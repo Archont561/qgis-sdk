@@ -38,8 +38,8 @@ class ContractScenario:
     captured: list[object] = field(default_factory=list)
     outcome: str = ""
 
-    def submit(self, function, **fields) -> None:
-        self.handle = self.jobs.bind(function).delay(**fields)
+    def submit(self, function, input) -> None:
+        self.handle = self.jobs.bind(function).delay(input=input)
 
 
 def _service() -> ContractScenario:
@@ -65,7 +65,7 @@ def running_job():
 
 @when("the job is submitted with the input's fields")
 def submit_job(contract) -> None:
-    contract.submit(contract.function, a=2, b=3)  # type: ignore[attr-defined]
+    contract.submit(contract.function, SumInput(a=2, b=3))  # type: ignore[attr-defined]
     contract.jobs.tick()
     contract.workers.run_one()
     contract.jobs.tick()

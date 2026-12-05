@@ -185,7 +185,7 @@ class LayoutService:
         """
         request = self._export_request(layout, _export_values(options))
         return self._jobs.bind(_export_body(self._backend, layout)).delay(
-            request=request
+            input=ExportInput(request=request)
         )
 
     def render(self, layout: str, **options: Unpack[ExportOptions]) -> LayoutExport:
@@ -208,7 +208,7 @@ class LayoutService:
         """
         request = self._atlas_request(layout, _atlas_values(options))
         return self._jobs.bind(_atlas_body(self._backend, layout)).delay(
-            request=request
+            input=AtlasInput(request=request)
         )
 
     def render_atlas(self, layout: str, **options: Unpack[AtlasOptions]) -> AtlasExport:

@@ -63,9 +63,9 @@ class JobsScenario:
         handle.on_cancelled(lambda: self.events.append(("cancelled", None)))
 
     def submit(
-        self, service: JobService, function: Callable[..., object], a: int, b: int
+        self, service: JobService, function: Callable[..., object], input
     ) -> JobHandle:
-        self.handle = service.bind(function).delay(a=a, b=b)
+        self.handle = service.bind(function).delay(input=input)
         self.subscribe(self.handle)
         return self.handle
 
@@ -112,14 +112,14 @@ def plugin_with_view_on_gui_thread(
 
 @when(parsers.parse("the view binds the sum job and delays it with {a:d} and {b:d}"))
 def view_delays_sum(scenario: JobsScenario, a: int, b: int) -> None:
-    scenario.submit(scenario.view_jobs, add, a, b)
+    scenario.submit(scenario.view_jobs, add, SumInput(a=a, b=b))
 
 
 @when("the view delays the sum job through its parent service")
 def view_delays_through_parent(scenario: JobsScenario) -> None:
     parent = scenario.view_jobs.parent
     assert parent is scenario.jobs
-    scenario.submit(parent, add, 1, 2)
+    scenario.submit(parent, add, SumInput(a=1, b=2))
 
 
 @when("the view delays a job that is cancelled while it runs and ignores it")
@@ -134,7 +134,7 @@ def view_delays_stubborn(scenario: JobsScenario) -> None:
         assert ctx.cancellation.is_cancelled()
         return SumResult(total=input.a + input.b)
 
-    scenario.submit(scenario.view_jobs, stubborn, 1, 2)
+    scenario.submit(scenario.view_jobs, stubborn, SumInput(a=1, b=2))
 
 
 @when("the view delays a job that re-enters the tick while it runs")
@@ -144,7 +144,9 @@ def view_delays_reentering(scenario: JobsScenario) -> None:
         scenario.nested_ticks.append(scenario.jobs.tick())
         return SumResult(total=input.a + input.b)
 
-    scenario.reentering = scenario.view_jobs.bind(reentrant).delay(a=0, b=0)
+    scenario.reentering = scenario.view_jobs.bind(reentrant).delay(
+        input=SumInput(a=0, b=0)
+    )
 
 
 @when("the host ticks once")

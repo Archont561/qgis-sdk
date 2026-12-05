@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from qgis_sdk.batch import batch_body, batch_items
+from qgis_sdk.batch import BatchInput, batch_body, batch_items
 from qgis_sdk.declarations import QgisSdkDeclarationError
 from qgis_sdk.jobs import JobHandle, JobService
 from qgis_sdk.models import (
@@ -173,7 +173,9 @@ class FakeAlgorithms(AlgorithmScripts):
             runs: The requests to run, in order.
         """
         self._scope.ensure_open()
-        return self._jobs.bind(batch_body(self)).delay(runs=batch_items(runs))
+        return self._jobs.bind(batch_body(self)).delay(
+            input=BatchInput(runs=batch_items(runs))
+        )
 
     @property
     def jobs(self) -> JobService:

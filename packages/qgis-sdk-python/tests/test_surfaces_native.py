@@ -211,7 +211,7 @@ def typed(ctx: PluginContext, distance: float) -> float:
 @toolbar(text="Sum")
 @app.action(id="start_sum", title="Start sum")
 def start_sum(ctx: PluginContext) -> JobHandle:
-    return JOBS.delay(slow_sum, a=1, b=2)
+    return JOBS.delay(slow_sum, input=SumInput(a=1, b=2))
 
 @app.action(id="buffer", title="Buffer")
 def buffer_selection(ctx: PluginContext, distance: float) -> str:

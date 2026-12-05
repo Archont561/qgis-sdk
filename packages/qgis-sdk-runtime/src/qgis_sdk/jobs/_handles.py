@@ -274,13 +274,13 @@ class BoundJob:
             self.prerequisites + as_handles(handles),
         )
 
-    def delay(self, **arguments: Any) -> JobHandle:
-        """Submit one attempt with the inputs as keywords; no author code runs yet.
+    def delay(self, *, input: Any) -> JobHandle:
+        """Submit one attempt with its input Schema instance; no author code runs yet.
 
         Args:
-            arguments: The declared inputs, by name.
+            input: An instance of the job's declared input Schema.
 
         Returns:
             The handle the caller waits on and subscribes to.
         """
-        return self.service._submit(self, arguments)
+        return self.service._submit(self, input)

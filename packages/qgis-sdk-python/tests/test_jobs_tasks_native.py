@@ -153,7 +153,7 @@ def _progress_run(app, jobs, workers, fractions, release):
 
     workers.manager.progressChanged.connect(record)
     try:
-        handle = jobs.bind(progress_job).delay()
+        handle = jobs.bind(progress_job).delay(input=Empty())
         jobs.tick()
         drive(app, jobs, lambda: len(workers.tasks) == 1)
         (task,) = workers.tasks
@@ -210,8 +210,8 @@ def _run_queued(app, jobs, workers, ran, gate):
     previous = pool.maxThreadCount()
     pool.setMaxThreadCount(1)  # one worker: the second task stays queued
     try:
-        holder = jobs.bind(hold).delay()
-        second = jobs.bind(queued).delay()
+        holder = jobs.bind(hold).delay(input=Empty())
+        second = jobs.bind(queued).delay(input=Empty())
         drive(app, jobs, lambda: workers.submitted == 2 and ran == ["hold"])
         assert second.cancel() is True
         gate.set()
@@ -232,7 +232,7 @@ def test_the_whole_body_runs_in_one_task_the_task_manager_owns(
     release = threading.Event()
     bodies: list[int] = []
     count = _count_job(started, release, bodies)
-    handle = jobs.bind(count).delay(count=4)
+    handle = jobs.bind(count).delay(input=CountInput(count=4))
     handle.on_progress(
         lambda fraction: seen.append(("progress", threading.get_ident()))
     )
@@ -283,7 +283,7 @@ def test_a_finished_task_outlives_its_own_completion_callback(
     def lifetime(ctx: WorkerContext, input: Empty) -> Total:
         return Total(total=1, thread=threading.get_ident())
 
-    handle = jobs.bind(lifetime).delay()
+    handle = jobs.bind(lifetime).delay(input=Empty())
     drive(app, jobs, lambda: handle.status.settled)
 
     assert handle.status is JobStatus.SUCCEEDED
@@ -304,7 +304,7 @@ def test_cancelling_the_task_asks_the_job_to_stop_without_killing_it(
     observed: list[bool] = []
     threads: list[int] = []
     cooperative = _cooperative_job(started, release, observed, threads)
-    handle = jobs.bind(cooperative).delay(count=2)
+    handle = jobs.bind(cooperative).delay(input=CountInput(count=2))
     jobs.tick()
     assert started.wait(5)
     (task,) = workers.tasks
@@ -348,8 +348,8 @@ def test_jobs_after_runs_the_dependent_body_only_once_the_prerequisite_succeeded
         order.append("second")
         return Total(total=2, thread=threading.get_ident())
 
-    prerequisite = jobs.bind(first).delay()
-    dependent = jobs.after(prerequisite).bind(second).delay()
+    prerequisite = jobs.bind(first).delay(input=Empty())
+    dependent = jobs.after(prerequisite).bind(second).delay(input=Empty())
 
     assert workers.submitted == 0  # nothing is handed over before the first tick
     jobs.tick()
@@ -377,8 +377,8 @@ def test_a_failed_prerequisite_fails_the_dependent_job_without_running_it(
         ran.append("never")
         return Total(total=0, thread=threading.get_ident())
 
-    prerequisite = jobs.bind(boom).delay()
-    dependent = jobs.after(prerequisite).delay(never)
+    prerequisite = jobs.bind(boom).delay(input=Empty())
+    dependent = jobs.after(prerequisite).delay(never, input=Empty())
     drive(app, jobs, lambda: dependent.status.settled)
 
     assert prerequisite.status is JobStatus.FAILED

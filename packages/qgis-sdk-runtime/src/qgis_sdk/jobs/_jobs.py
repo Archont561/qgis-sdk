@@ -2,7 +2,7 @@
 
 What an action writes (decision-65)::
 
-    handle = self.ctx.jobs.add.delay(left=1, right=2)
+    handle = self.ctx.jobs.add.delay(input=AddInput(left=1, right=2))
     handle.on_progress(self.bar.setValue)
     handle.on_success(self.refresh)
 
@@ -67,7 +67,7 @@ class _JobsMixin1:
     def after(self, *handles: JobHandle) -> OrderedJobs:
         """Name jobs ordered behind work already submitted.
 
-        ``ctx.jobs.after(first).second.delay(a=1)``: the second body is not
+        ``ctx.jobs.after(first).second.delay(input=SecondInput(a=1))``: the second body is not
         handed to a worker until the first succeeded, and a first job that
         failed or was cancelled fails the second one with
         ``QgisSdkJobPrerequisiteError`` instead of running it.

@@ -68,9 +68,8 @@ async def _cc_run_attempt_p2(_s):
         progress=_s.attempt.progress,
         cancel=_s.attempt.request_cancel,
     )
-    _s.input_type = _s.attempt.description.input_type
     _s.handoff = _s.workers.offload(
-        lambda: _s.function(_s.context, _s.input_type(**_s.arguments)),
+        lambda: _s.function(_s.context, _s.input),
         item=_s.item,
     )
     _s.outcome = await _s.handoff
@@ -341,7 +340,7 @@ async def _wait_for_prerequisites(attempt: _Attempt) -> None:
 
 
 async def run_attempt(
-    attempt: _Attempt, function: Callable[..., Any], arguments: dict[str, Any]
+    attempt: _Attempt, function: Callable[..., Any], input: Any
 ) -> object:
     """Hand the whole body to a worker, wait for it here, check what came back.
 
@@ -352,7 +351,7 @@ async def run_attempt(
     else (decision-65); the result is validated here, on the driving thread,
     before any subscriber sees it.
     """
-    _s = _CcState(attempt=attempt, function=function, arguments=arguments)
+    _s = _CcState(attempt=attempt, function=function, input=input)
     for _p in (_cc_run_attempt_p1, _cc_run_attempt_p2, _cc_run_attempt_p3):
         _r = await _p(_s)
         if isinstance(_r, _CcReturn):

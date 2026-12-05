@@ -171,7 +171,7 @@ def test_a_job_runs_on_a_qgs_task_here(app) -> None:
     seen: list[Reading] = []
     try:
         pump.start()
-        handle = service.read.delay(value=7)
+        handle = service.read.delay(input=ValueInput(value=7))
         handle.on_success(seen.append)
         spin(app, lambda: handle.status.settled)
     finally:

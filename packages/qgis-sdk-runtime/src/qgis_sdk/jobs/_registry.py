@@ -6,7 +6,7 @@ A plugin names the jobs it exposes::
     jobs = (add, count_features) # names derived from the function names
 
 Either form builds the same :class:`JobRegistry`: a mapping from a name an
-action writes as ``ctx.jobs.add.delay(...)`` to the ``@job`` function and its
+action writes as ``ctx.jobs.add.delay(input=...)`` to the ``@job`` function and its
 validated description. Everything a submission could get wrong - a name that
 cannot be read as an attribute, a name the service already uses, a function that
 is not a ``@job``, two entries sharing a name, two entries sharing an id - is
