@@ -293,7 +293,7 @@ def _kinds_algorithm(seen: dict[str, object]) -> Provider:
             mode=input.mode,
         )
         return ClassifyOutput(
-            layer=ctx.algorithms.execute(CentroidRequest(input.layer_id))
+            layer=ctx.algorithms.execute(CentroidRequest(layer_id=input.layer_id))
         )
 
     return Provider(id="kinds", title="Kinds provider", algorithms=[classify])
@@ -386,7 +386,9 @@ def test_the_toolbox_calls_the_function_through_the_same_context_type(
     @algorithm(id="copy", title="Copy layer")
     def copy_layer(ctx: AlgorithmContext, input: CopyInput) -> CopyOutput:
         seen.append(ctx)
-        return CopyOutput(layer=ctx.algorithms.execute(CentroidRequest(input.layer_id)))
+        return CopyOutput(
+            layer=ctx.algorithms.execute(CentroidRequest(layer_id=input.layer_id))
+        )
 
     provider = Provider(
         id="usertest", title="User test provider", algorithms=[copy_layer]

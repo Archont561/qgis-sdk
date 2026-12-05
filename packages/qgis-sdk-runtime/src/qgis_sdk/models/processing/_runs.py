@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
 from qgis_sdk.models.files import FileRef
@@ -136,17 +136,13 @@ class RunResult:
         outputs: list[dict[str, Any]] = []
         for name, value in self.outputs.items():
             if isinstance(value, VectorLayerInfo):
-                layer = asdict(value)
-                layer["field_names"] = list(value.field_names)
-                outputs.append({"name": name, "kind": "vector", "layer": layer})
+                outputs.append(
+                    {"name": name, "kind": "vector", "layer": value.to_wire()}
+                )
             elif isinstance(value, tuple) and all(
                 isinstance(item, VectorLayerInfo) for item in value
             ):
-                layers = []
-                for item in value:
-                    layer = asdict(item)
-                    layer["field_names"] = list(item.field_names)
-                    layers.append(layer)
+                layers = [item.to_wire() for item in value]
                 outputs.append({"name": name, "kind": "layers", "layers": layers})
             elif isinstance(value, FileRef):
                 outputs.append({"name": name, "kind": "file", "file": value.to_wire()})

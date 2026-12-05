@@ -41,6 +41,11 @@ def _plain(value: Any) -> Any:
     """Unwrap a value DTO so the dispatcher's serialization check accepts it."""
     if is_dataclass(value) and not isinstance(value, type):
         return asdict(value)
+    writer = getattr(value, "to_wire", None)
+    if callable(writer):
+        # A Schema contract (a layer description since decision-87) describes
+        # itself for the wire; a dataclass above still goes through asdict.
+        return writer()
     return value
 
 

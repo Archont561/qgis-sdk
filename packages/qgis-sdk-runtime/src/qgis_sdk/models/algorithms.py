@@ -3,16 +3,20 @@
 Every request carries the values decision-19 requires to be explicit: which
 layer, how far, in which working CRS. Nothing here imports QGIS, so a request
 can be built and refused in a pure test - and the same value is what the native
-adapter converts into Processing parameters.
+adapter converts into Processing parameters. Since decision-87 both requests
+are :class:`~qgis_sdk.declarations.Schema` contracts: unknown or missing
+fields are refused when the instance is constructed, and the operation's own
+rules run right after.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from typing import Any
 
 from .errors import QgisSdkAlgorithmRejectedError
 from .parameters import CrsInput, LayerInput, Metres
+from .schema import Schema
 
 
 def _refuse(request: str, reasons: list[str]) -> None:
@@ -21,8 +25,7 @@ def _refuse(request: str, reasons: list[str]) -> None:
         raise QgisSdkAlgorithmRejectedError(request, reasons)
 
 
-@dataclass(frozen=True, slots=True)
-class BufferRequest:
+class BufferRequest(Schema):
     """Buffer one layer by a distance in metres inside an explicit working CRS.
 
     ``working_crs`` is required and must name a projected CRS whose units are
@@ -42,7 +45,8 @@ class BufferRequest:
     distance_metres: Metres
     working_crs: CrsInput
 
-    def __post_init__(self) -> None:
+    def __init__(self, **fields: Any) -> None:
+        super().__init__(**fields)
         reasons: list[str] = []
         if not self.layer_id.strip():
             reasons.append("layer_id is required")
@@ -55,8 +59,7 @@ class BufferRequest:
         _refuse("buffer", reasons)
 
 
-@dataclass(frozen=True, slots=True)
-class CentroidRequest:
+class CentroidRequest(Schema):
     """Replace each geometry with its centroid; no distance, so no working CRS.
 
     Attributes:
@@ -65,7 +68,8 @@ class CentroidRequest:
 
     layer_id: LayerInput
 
-    def __post_init__(self) -> None:
+    def __init__(self, **fields: Any) -> None:
+        super().__init__(**fields)
         _refuse("centroid", [] if self.layer_id.strip() else ["layer_id is required"])
 
 

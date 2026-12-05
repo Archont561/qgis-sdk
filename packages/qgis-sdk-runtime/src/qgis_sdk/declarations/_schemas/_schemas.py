@@ -100,20 +100,30 @@ def _is_contract_annotation(annotation: Any) -> bool:
 
 
 def _contract_payload_schema(
-    annotation: type, path: str, *, stack: tuple = ()
+    annotation: type,
+    path: str,
+    *,
+    result: bool,
+    force_required: bool = False,
+    stack: tuple = (),
 ) -> dict[str, Any]:
-    """The fields a Schema contract declares, as the parameter's schema."""
+    """The fields a Schema contract declares, as the parameter's schema.
+
+    ``force_required`` describes every declared field as required - the way a
+    dataclass result always did, so a defaulted discriminator like ``kind``
+    still crosses - while an input keeps its defaults optional (decision-22).
+    """
     from qgis_sdk.declarations._schema import resolved_schema_fields
 
     fields = resolved_schema_fields(annotation, path)
     properties = {
-        name: _schema(value, f"{path}.{name}", result=True, stack=stack)
+        name: _schema(value, f"{path}.{name}", result=result, stack=stack)
         for name, value in fields.items()
     }
     required = [
         name
         for name in fields
-        if not any(name in vars(base) for base in annotation.__mro__)
+        if force_required or not any(name in vars(base) for base in annotation.__mro__)
     ]
     return object_schema(properties, required)
 
@@ -140,7 +150,9 @@ def _composed_schema(
 ) -> dict[str, Any]:
     """Describe the composites, then what a value type declares, then refuse."""
     if _is_contract_annotation(annotation):
-        return _contract_payload_schema(annotation, path, stack=stack)
+        return _contract_payload_schema(
+            annotation, path, result=result, force_required=result, stack=stack
+        )
     if annotation is FileRef and not result:
         raise QgisSdkDeclarationError(
             f"{path}: a FileRef input needs FileInput(filters=...) or "
