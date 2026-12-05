@@ -9,7 +9,7 @@ A surface may list its components on the class instead of building them in
         tools = Row([fixture, clear])
         results = ResultTable(columns=["id", "name"])
 
-        @on(clear).clicked
+        @clear.clicked
         def cleared(self): ...
 
 The class attributes are *prototypes*: a component holds state (a value,

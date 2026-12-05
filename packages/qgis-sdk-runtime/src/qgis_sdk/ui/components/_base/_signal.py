@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any, Generic, TypeVar
 
 from qgis_sdk.declarations import WIRES_ATTRIBUTE
+from qgis_sdk.models import QgisSdkUiError
 
 __all__ = ["Signal"]
 
@@ -50,22 +51,29 @@ class Signal(Generic[_PayloadT]):
         Returns:
             The handler when marking, the unsubscribe when subscribing.
         """
+        if not callable(handler):
+            raise QgisSdkUiError(
+                f"{self.name} decorates a function or a bound method, "
+                f"not {type(handler).__name__}"
+            )
         if _takes_self(handler):
             self._mark(handler)
             return handler
         return self.subscribe(handler)
 
     def subscribe(self, handler: Callable[..., Any]) -> Callable[[], None]:
-        """Subscribe ``handler`` to this instance; returns the unsubscribe.
+        """Subscribe ``handler`` to this signal; returns the unsubscribe.
 
         A handler that takes the payload receives it; one that takes no
-        arguments is called without it.
+        arguments is called without it. Listeners live on the owner under
+        the signal's name, so a component with several signals keeps them
+        apart and a copied owner keeps its own.
 
         Args:
             handler: What each emission is handed to.
         """
         listener = _with_payload(handler)
-        listeners = self._owner._listeners
+        listeners = self._store()
         listeners.append(listener)
 
         def unsubscribe() -> None:
@@ -73,6 +81,20 @@ class Signal(Generic[_PayloadT]):
                 listeners.remove(listener)
 
         return unsubscribe
+
+    def emit(self, payload: _PayloadT) -> None:
+        """Hand ``payload`` to every listener of this signal.
+
+        Args:
+            payload: What each listener is called with.
+        """
+        for listener in tuple(self._store()):
+            listener(payload)
+
+    def _store(self) -> list[Callable[[Any], None]]:
+        """The owner's listener list for this signal's name."""
+        owner_store = self._owner.__dict__.setdefault("_signal_listeners", {})
+        return owner_store.setdefault(self.name, [])
 
     def _mark(self, handler: Callable[..., Any]) -> None:
         """Record the declared wire on ``handler`` for the surface's wire pass."""

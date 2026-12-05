@@ -23,7 +23,7 @@ from qgis_sdk import QgisSdkPlugin, menu, shortcut, toolbar
 from qgis_sdk.core import PluginContext
 from qgis_sdk.declarations import Schema
 from qgis_sdk.declarations._plugin import action, event, on
-from qgis_sdk.ui import Dialog
+from qgis_sdk.ui import Dialog, Text
 
 from smoke_support.desktop_lifecycle_smoke import (
     SOURCE_ROOTS,
@@ -60,11 +60,7 @@ class Greeting(Dialog):
     """The surface ``ctx.ui.show`` opens on the real host."""
 
     title = "Greeting"
-
-    def build(_b_self, ctx) -> object:
-        from qgis.PyQt.QtWidgets import QLabel
-
-        return QLabel("hello")
+    greeting = Text(label="hello")
 
 
 @menu("Plugins/Host qualification")

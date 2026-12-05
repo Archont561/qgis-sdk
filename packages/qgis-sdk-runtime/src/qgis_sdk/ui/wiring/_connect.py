@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-import copy
 import inspect
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from qgis_sdk.models import QgisSdkUiError
-from qgis_sdk.ui.components import Component, Container, TreeTarget, tree_signal
+from qgis_sdk.ui.components import Component, TreeTarget, tree_signal
 from qgis_sdk.ui.components._base._signal import Signal
 
+from ._lookup import (
+    _find_tree,
+    find_in_component,
+    find_widget,
+)
 from ._types import Wire
 
 if TYPE_CHECKING:
@@ -85,18 +89,6 @@ def _cc_connection_p4(_s):
 def _cc_connection_p5(_s):
 
     return _CcReturn(_s.connect)
-
-
-_CC_DATA_1 = (
-    "attach",
-    "mount",
-    "dispose",
-)
-
-
-def _cc_fresh_1():
-    """Return a fresh copy of the shared data literal."""
-    return copy.deepcopy(_CC_DATA_1)
 
 
 def _wire_surface_facts1(ctx, disconnects, root, surface, unwire):
@@ -225,6 +217,31 @@ def connection(
     return None
 
 
+def _find(root: Any, name: Any) -> Any:
+    """Find the component or widget a surface published under ``name``, or ``None``.
+
+    ``name`` may also be a declared component; its name is then searched.
+    """
+    if isinstance(name, Component):
+        name = name.name
+    if not isinstance(root, Component):
+        return find_widget(root, name)
+    if root.named and root.name == name:
+        return root
+    found = find_in_component(root, name)
+    if found is None and root.mounted:
+        found = find_widget(root.widget, name)
+    if found is not None:
+        return found
+    tree = _find_tree(root)
+    if tree is not None:
+        try:
+            return tree.fake_tree.find(name)
+        except QgisSdkUiError:
+            pass
+    return None
+
+
 def _node(root: Any, wire: Wire, surface: Any) -> Any:
     """The node ``@on`` named: by name in the tree, or the declared copy."""
     target = wire.target
@@ -249,67 +266,6 @@ def _node(root: Any, wire: Wire, surface: Any) -> Any:
     )
 
 
-def _find(root: Any, name: str) -> Any:
-    """Find the widget a surface published under ``name``, or ``None``."""
-    if not isinstance(root, Component):
-        return _find_widget(root, name)
-    if root.named and root.name == name:
-        return root
-    found = _find_in_component(root, name)
-    if found is not None:
-        return found
-    return _find_widget(root.widget, name) if root.mounted else None
-
-
-def _find_in_component(component: Component, name: str) -> Any:
-    """The searches a component defers to its own children.
-
-    A container owns a lookup of its own and a form owns one per field; both
-    raise when the name is not theirs, which is not an error here - the caller
-    is walking candidates until one answers.
-    """
-    if isinstance(component, Container):
-        found = _lookup(component.find, name)
-        if found is not None:
-            return found
-    finder = getattr(component, "field", None)  # a Form
-    return _lookup(finder, name) if callable(finder) else None
-
-
-def _lookup(searcher: Callable[[str], Any], name: str) -> Any:
-    """Run one deferred search, answering ``None`` when it does not know ``name``."""
-    try:
-        return searcher(name)
-    except QgisSdkUiError:
-        return None
-
-
-def _find_widget(widget: Any, name: str) -> Any:
-    if widget is None:
-        return None
-    if callable(getattr(widget, "objectName", None)) and widget.objectName() == name:
-        return widget
-    finder = getattr(widget, "findChild", None)
-    if not callable(finder):
-        return _find_fake(widget, name)
-    # ``findChild`` wants a type: the QObject base every widget carries,
-    # taken from the widget itself so this module never imports Qt.
-    base = next((c for c in type(widget).__mro__ if c.__name__ == "QObject"), None)
-    if base is None:  # pragma: no cover - a fake tree exposing findChild
-        return _find_fake(widget, name)
-    return finder(base, name)
-
-
-def _find_fake(widget: Any, name: str) -> Any:
-    for child in getattr(widget, "children", lambda: ())():
-        if getattr(child, "objectName", lambda: None)() == name:
-            return child
-        found = _find_fake(child, name)
-        if found is not None:
-            return found
-    return None
-
-
 def _tree_connection(
     root: Any, wire: Wire, method: Callable[..., Any], surface: Any
 ) -> Callable[[], Callable[[], None]]:
@@ -332,6 +288,13 @@ def _tree_connection(
         )
     qt_name, payload = tree_signal(target.kind, wire.signal or "")
     slot = _payload_slot(method, payload, target.element_id)
+    return _connect_tree_signal(tree, target, wire, qt_name, slot)
+
+
+def _connect_tree_signal(
+    tree: Any, target: TreeTarget, wire: Wire, qt_name: str, slot: Callable[..., Any]
+) -> Callable[[], Callable[[], None]]:
+    """The connector that attaches ``slot`` to the widget's Qt signal."""
 
     def connect() -> Callable[[], None]:
         widget = _tree_widget(tree, target.element_id)
@@ -360,7 +323,7 @@ def _tree_connection(
 def _tree_widget(tree: Any, element_id: str) -> Any:
     """The widget the tree declares under ``element_id``, mounted or fake."""
     container = tree.widget if tree.mounted else tree.fake_tree
-    return _find_widget(container, element_id)
+    return find_widget(container, element_id)
 
 
 def _payload_slot(

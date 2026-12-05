@@ -261,7 +261,7 @@ def test_surface_can_open_another_registered_surface_without_an_action(
 ) -> None:
     from qgis_sdk import QgisSdkPlugin
     from qgis_sdk.testing import build_surface, fake_ui_context
-    from qgis_sdk.ui import Button, on
+    from qgis_sdk.ui import Button
 
     app = QgisSdkPlugin(id="surface_navigation")
 
@@ -273,7 +273,7 @@ def test_surface_can_open_another_registered_surface_without_an_action(
     class Main(Dialog):
         open_detail = Button(text="Details")
 
-        @on(open_detail).clicked
+        @open_detail.clicked
         def show_detail(self) -> None:
             self.ctx.ui.show(Detail, initial={"item": "one"})
 

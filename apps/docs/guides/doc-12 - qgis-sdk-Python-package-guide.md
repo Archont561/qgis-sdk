@@ -198,7 +198,7 @@ and carries no promise.
 | `qgis_sdk.server` | stable | 15 | 0 |
 | `qgis_sdk.services` | stable | 47 | 0 |
 | `qgis_sdk.testing` | stable | 40 | 0 |
-| `qgis_sdk.ui` | stable | 59 | 0 |
+| `qgis_sdk.ui` | stable | 58 | 0 |
 <!-- stability:end -->
 
 A name on its way out keeps a window: `@deprecated(since=, removal=, use=)` names
@@ -1003,7 +1003,7 @@ elsewhere.
 ```python
 from qgis_sdk import QgisSdkPlugin, menu, shortcut, toolbar
 from qgis_sdk.core import PluginContext
-from qgis_sdk.ui import Button, Dialog, Dock, on
+from qgis_sdk.ui import Button, Dialog, Dock
 
 app = QgisSdkPlugin(id="field_tools", title="Field tools")
 
@@ -1011,12 +1011,10 @@ app = QgisSdkPlugin(id="field_tools", title="Field tools")
 @menu("Plugins/Field tools")
 class BufferDialog(Dialog):
     title = "Buffer a layer"
+    buffer = Button("buffer", "Buffer 25 m")
 
-    def build(self):
-        return Button("buffer", "Buffer 25 m")
-
-    @on("buffer").clicked
-    def buffer(self) -> None:
+    @buffer.clicked
+    def run_buffer(self) -> None:
         self.ctx.actions.buffer(layer_id=self.initial["layer_id"], distance=25)
 
 @app.surface
@@ -1061,7 +1059,7 @@ carries what its host supplied (see *Desktop host* above), and
 
 ```python
 from qgis_sdk import QgisSdkPlugin, menu
-from qgis_sdk.ui import Button, Dialog, Text, on
+from qgis_sdk.ui import Button, Dialog, Text
 
 app = QgisSdkPlugin(id="field_tools", title="Field tools")
 
@@ -1074,7 +1072,7 @@ class Details(Dialog):
 class Tools(Dialog):
     inspect = Button(text="Inspect buffer")
 
-    @on(inspect).clicked
+    @inspect.clicked
     def show_details(self) -> None:
         algorithm = self.ctx.algorithms.describe("native:buffer")
         self.ctx.ui.show(Details, initial={"algorithm": algorithm.id})
@@ -1101,9 +1099,8 @@ twice. `ctx.actions.ids` and `ctx.actions.running("<id>")` are the introspection
 `ctx.ui.show(...)` records an `OpenedSurface` (`surface`, `initial`, `id`) and
 `FakeViewControl` records `request_close`. `qgis-sdk new --ui native` writes this
 shape with a passing starter test, and `qgis-sdk check` adds `UI002`-`UI004` and
-`ICON001` (an icon that is not a file under `<package>/icons/`). `build()` may
-return plain PyQt, one component, or nothing when `ui = "file.ui"` names a
-Designer form.
+`ICON001` (an icon that is not a file under `<package>/icons/`). A class may
+declare `tree = UITree("file.ui")` instead of a `build()`.
 
 ### Input components
 
@@ -1158,7 +1155,7 @@ runtime tests natively (`tests/ui_component_contract.py`) passes against that
 state. `FileInput`, `DirectoryInput` and `Colour` are both markers in
 `qgis_sdk.models` and components in `qgis_sdk.ui`.
 
-### Wiring: `@on`, `@subscribe`, `ctx.on`
+### Wiring: binding decorators, `@subscribe`, `ctx.on`
 
 A surface's methods connect to its widgets *after* `build()` and disconnect
 when the window goes - by the host under QGIS, by `build_surface` under the
@@ -1166,42 +1163,38 @@ fake (decision-55 point 2). Nothing connects by hand: the decorators mark the
 method and add `describe()`, so a test calls it directly.
 
 ```python
-from qgis_sdk.ui import Button, Column, Dialog, Distance, LogView, StreamEvent, on, subscribe
+from qgis_sdk.ui import Button, Column, Dialog, Distance, LogView, StreamEvent, subscribe
 
 
 class Buffer(Dialog):
-    def build(self):
-        run = Button("run", "Buffer")
-        return Column("buffer", [Distance("distance"), run, LogView("log")])
+    distance = Distance()
+    run = Button("run", "Buffer")
+    log = LogView("log")
+    tools = Column("buffer", [distance, run, log])
 
-    @on("distance").changed            # Input.Changed(name, value): read .value
+    @distance.changed                  # Input.Changed(name, value): read .value
     def distance_changed(self, event) -> None: ...
 
-    @on("run").clicked                 # Button.Clicked(name)
+    @run.clicked                       # Button.Clicked(name)
     def ran(self, event) -> None:
         self.ctx.actions.buffer(**self.form.values())
-
-    @on("distance", "editingFinished") # any Qt signal of the widget behind the name
-    def committed(self) -> None: ...
 
     @subscribe("progress", layer="roads")   # a plugin @stream, with its request
     def progress(self, event: StreamEvent) -> None: ...
 ```
 
-**`@on(name).<signal>`** names a component or widget by the `name` it was built
-with (`"distance"`, which is `form/distance` on the Qt side; a bare `objectName`
-of a hand-built or Designer widget also works) and one catalogue listener:
-`clicked`, `changed`, `toggled`, `edited`, `selected`, `accepted`, `cancelled`.
-On a component the listener is used, on a plain widget the matching Qt
-signal is; an unknown listener name is an `AttributeError` at class creation.
-Catalogue signals carry typed payloads (`Button.Clicked(name)`,
-`Input.Changed(name, value)`; decision-87 point 1): one parameter receives
-the event, none receives nothing. `component.clicked(handler)` subscribes
-and returns its unsubscribe.
-**`@on(name, "signal")`** connects a Qt signal by its own name; both pass as
-many positional arguments as the method declares. A name `build()` did not
-produce, or a widget without that signal, is refused when the surface opens;
-`qgis-sdk check` reports the Designer-file case as `UI002`.
+**`@component.<signal>`** wires a catalogue component the class declares; an
+unknown listener is an `AttributeError` at class creation, a name the class
+never declares refused where it is written (decision-87 point 1). Catalogue
+signals carry typed payloads (`Button.Clicked(name)`, `Input.Changed(name,
+value)`): one parameter receives the event, none receives nothing.
+`component.clicked(handler)` subscribes and returns its unsubscribe. In a
+Designer file the element lives in, the decorator goes through the tree:
+`@tree.<kind>("<objectName>").<signal>` - the kind fixes the signals, so an
+unknown kind or signal is an `AttributeError` where it is written and an id
+the file does not declare is refused at class definition. A name `build()`
+did not produce is refused when the surface opens; `qgis-sdk check` reports
+the Designer-file case as `UI002`.
 
 **`@subscribe(stream, **request)`** subscribes the method to one of the app's
 `@app.stream` functions for the view's lifetime, validating the request as a
@@ -1270,11 +1263,11 @@ A snapshot node of a declared component carries `"attribute"` - the class
 attribute it came from - next to `"name"`, which is what an agent reading the
 snapshot back can address in the source.
 
-`@on(component)` on a component the class does not declare is refused when the
-surface opens unless `build()` placed that very object in the tree. `qgis-sdk
-check` reads the declarative form as far as the source shows it (`UI005`): an
-`@on(attribute)` whose attribute is a string or a number, or a bare name the class
-never binds, and a `Custom` declared with a widget built at class definition; a
+`@component.<signal>` on an undeclared component is refused when the surface
+opens unless `build()` placed that very object in the tree. `qgis-sdk check`
+reads the declarative form as far as the source shows it (`UI005`): a binding
+whose attribute is a string or a number, or a bare name the class never binds,
+and a `Custom` declared with a widget built at class definition; a
 call it cannot see into (`helper = make_button()`) is left to the host, and a
 module-level `NAME = "..."` constant resolves for `UI002`. Mixing is fine: an
 author's `build()` sees the copies, `BufferDialog` keeps `build()` because it
@@ -1337,14 +1330,16 @@ class Export(RunsJobs, HasAcceptCancel, Dialog):
 
 ### Designer files and the pure-PyQt path
 
-`ui = "buffer.ui"` names a Qt Designer file relative to the class's module; the
-default `build()` loads it with `uic` under the host, and `@on` names are the
-file's `objectName`s. Under the fake, `build_surface` reads the same XML into a
-`FakeUiTree` of `FakeWidget`s whose signals a test `emit`s, and
-`qgis_sdk.ui.load_ui(cls)` is the loader for a `build()` that adds to the form.
-The pure-PyQt path stays: `build()` may construct widgets itself (import Qt inside
-it), name the interactive ones (`UI001`) and still use `@on(name, "signal")` and
-the mixins - the scaffold's `PingDialog` is written that way.
+`tree = UITree("buffer.ui")` names a Qt Designer file; the default `build()`
+loads it with `uic` and wires each `@tree.<kind>("<id>")` decorator to the
+widget the file declares, on the kind's own Qt signal with its typed payload
+(decision-87). A missing file or unknown id is refused at class definition.
+Under the fake, `build_surface` reads the same XML into a `FakeUiTree` of
+`FakeWidget`s a test `emit`s, so the same decorators drive the same names
+without Qt. The pure-PyQt path stays: `build()` may construct widgets itself
+(import Qt inside it), name the interactive ones (`UI001`) and wire
+class-declared components and the mixins - the scaffold's `PingDialog` is
+written that way.
 
 ### Testing surfaces without QGIS: `build_surface`
 
@@ -3697,7 +3692,7 @@ is registered while the plugin runs and gone after unload. Combines with
 `qgis-sdk new --ui native` adds `<plugin>/ui.py` with `PingDialog`, a `Dialog`
 subclass bound to `Plugins/<Title>` declaratively - a `Number` (`form/value`),
 a `Form([value])`, a `Button` (`buttons/ping`) and a `LogView`
-over `ctx.log` as class attributes, no `build()`, no Qt import. `@on(ping).clicked`
+over `ctx.log` as class attributes, no `build()`, no Qt import. `@ping.clicked`
 calls the ping action. `plugin.py` lists it (`surfaces = (PingDialog,)`) and binds a
 no-input `open_ping` action that calls `ctx.ui.show(PingDialog, initial={"value": 7})`,
 which the default `build()` seeds into `form/value`; a test runs that action
@@ -3867,10 +3862,10 @@ it is `DEP001`, and it is reported here rather than first at `build`
 | `VERSION003` (warning) | `pyproject.toml` declares no `qgis-sdk-runtime` (or `qgis-sdk`) requirement; `build` ships the installed runtime and says so in the NOTICE. |
 | `VERSION004` | The installed `qgis-sdk-runtime` does not satisfy the project's requirement. The finding names both and the `pip install` line; the tools never install. |
 | `UI001` | A method of a `Dialog`/`Dock` subclass constructs an interactive Qt or QGIS widget (`QPushButton`, `QLineEdit`, `QSpinBox`, `QgsMapLayerComboBox`, ... - `qgis_sdk_tools.check.ui.INTERACTIVE_WIDGETS`) and never calls `setObjectName` on the name holding it; a constructor passed straight to `addWidget` is flagged too. Name it, or use a `qgis_sdk.ui` component, which names its widget (`form/<field>`, `buttons/<name>`). |
-| `UI002` | A `Dialog`/`Dock` subclass with `ui = "file.ui"` has an `@on(name)` whose `name` is not an `objectName` the Designer file declares, or the file is not next to the module. The wiring would refuse the surface when it opens; the finding lists the names the file does declare. |
+| `UI002` | A `Dialog`/`Dock` subclass with `tree = UITree("file.ui")` has a `@tree.<kind>("<id>")` whose id is not an `objectName` the Designer file declares, or the file is not next to the module. The wiring would refuse the surface when it opens; the finding lists the names the file does declare. |
 | `UI003` | An application action carrying `@toolbar`/`@menu`/`@shortcut` takes inputs beyond `ctx`; a button collects nothing. Drop the inputs, or bind a surface that collects them and calls `self.ctx.actions.<id>(...)`. |
 | `UI004` (warning) | A module of the plugin package that is *declared native* still imports `qgis.PyQt`, `PyQt5/6` or `PySide2/6` when it loads: the exemption lifts `QGIS001`, but Qt at module level defeats the fakes (`build_surface`, `ui_snapshot`) and `check`'s inspection of that module. Keep Qt inside `build()`; the catalogue needs no Qt import. |
-| `UI005` | The declarative form, read statically: `@on(attribute)` in a `Dialog`/`Dock` subclass names a class attribute that is a string, a number or a literal container rather than a component, or a bare name the class never binds; or a `Custom` declared on the class holds a widget built when the class is defined (`Custom(widget=QLabel(...))`), which cannot be copied for each window. Assign a catalogue component to the attribute (or pass the `objectName` as a string), and give `Custom` the widget class or a factory. A call the checker cannot see into and a module-level name are left to the host. |
+| `UI005` | The declarative form, read statically: `@attribute.<signal>` in a `Dialog`/`Dock` subclass names a class attribute that is a string, a number or a literal container rather than a component, or a bare name the class never binds; or a `Custom` declared on the class holds a widget built when the class is defined (`Custom(widget=QLabel(...))`), which cannot be copied for each window. Assign a catalogue component to the attribute and give `Custom` the widget class or a factory. A call the checker cannot see into and a module-level name are left to the host. |
 | `ICON001` | `@toolbar(icon="...")` names something that is not a file under `<package>/icons/` (a bare file name is required). |
 | `JOB001` | A `@job` body reaches GUI state: `iface` (imported at module scope or inside the body), a Qt or QGIS GUI class (`QgsMapCanvas`, `QMessageBox`, ... - `qgis_sdk_tools.check.jobs.GUI_CLASSES`), `QgsProject.instance()`, or a module-level name that holds one of those. The whole body runs on a worker thread, so do the GUI work on the driving thread: prepare before submitting, apply in the success callback. |
 | `JOB002` | A `@job` body reads a context attribute other than `progress` and `cancellation`; it is handed a `WorkerContext`, which refuses every driving-thread capability by name, so the job would fail on its first step. Pass plain values in and re-read the service from the callback. |
@@ -4492,29 +4487,29 @@ class Settings(Dialog):
         self.button = QPushButton("Go")
 ```
 
-**`UI002` - `@on` names a widget the Designer file does not declare.** What you
-see: `@on('go') in Settings: settings.ui declares no widget named 'go'`. The
-message lists the object names the file does have, which is usually enough to
-see the typo.
+**`UI002` - a binding names a widget the Designer file does not declare.**
+What you see: `@tree.button('go') in Settings: settings.ui declares no widget
+named 'go'`. The message lists the object names the file does have, which is
+usually enough to see the typo.
 
 ```python
 class Settings(Dialog):
-    ui = "settings.ui"
+    tree = UITree("settings.ui")
 
-    @on("go")
+    @tree.button("go").clicked
     def go(self): ...
 ```
 
-**`UI005` - `@on` names a literal.** A class attribute holding a string, a
+**`UI005` - a binding names a literal.** A class attribute holding a string, a
 number or a container is not a component, so nothing can be copied into a
-window. What you see: `@on(label) in Settings: 'label' is a str, not a
-component`. Assign a catalogue component, or pass the object name as a string.
+window. What you see: `@label.clicked in Settings: 'label' is a str, not a
+component`. Assign a catalogue component to the attribute.
 
 ```python
 class Settings(Dialog):
     label = "not a component"
 
-    @on(label).clicked
+    @label.clicked
     def label_changed(self): ...
 ```
 
@@ -6032,7 +6027,7 @@ mixins*, *Designer files and the pure-PyQt path* and *Testing surfaces
 without QGIS* above.
 
 - `qgis_sdk.ui` exports `on`, `subscribe`, `wire_surface`, `wires_of`,
-  `StreamEvent`, `ViewStreams`, `ViewSubscription`, `load_ui`, the
+  `StreamEvent`, `ViewStreams`, `ViewSubscription`, `UITree`, the
   containers `Panel`/`Group`/`Tabs`/`Row` (next to `Column`), the feedback
   `JobProgress`/`LogView`/`ResultTable`, the button `AcceptCancel`
   (next to `Button`), `Custom`, `ui_snapshot` and the mixins
@@ -6052,7 +6047,7 @@ without QGIS* above.
 - `qgis-sdk check` reports `UI002` and the warning `UI004`;
   `check_bindings(..., directory=)` is how the Designer file is found.
 - The `simple` example gained `ResultsDock`, a `Dock` of the catalogue;
-  the scaffold's `PingDialog` uses `@on("ping").clicked` instead of
+  the scaffold's `PingDialog` uses `@ping.clicked` instead of
   `button.clicked.connect`.
 
 **The declarative surface form (decision-55 amendment).** See *The

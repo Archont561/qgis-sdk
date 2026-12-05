@@ -17,6 +17,7 @@ surface class is defined, once the file can be read against it.
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -67,14 +68,6 @@ _KINDS: dict[str, TreeKind] = {
     "text_edit": TreeKind(
         "text_edit", "QTextEdit", {"changed": ("textChanged", Input.Changed)}
     ),
-    "combo_box": TreeKind(
-        "combo_box",
-        "QComboBox",
-        {
-            "changed": ("currentTextChanged", Input.Changed),
-            "activated": ("activated", Input.Changed),
-        },
-    ),
     "checkbox": TreeKind(
         "checkbox", "QCheckBox", {"changed": ("toggled", Input.Changed)}
     ),
@@ -88,6 +81,41 @@ _KINDS: dict[str, TreeKind] = {
     ),
     "slider": TreeKind(
         "slider", "QSlider", {"changed": ("valueChanged", Input.Changed)}
+    ),
+    "layer_picker": TreeKind(
+        "layer_picker",
+        "QgsMapLayerComboBox",
+        {"changed": ("layerChanged", Input.Changed)},
+    ),
+    "field_picker": TreeKind(
+        "field_picker", "QgsFieldComboBox", {"changed": ("fieldChanged", Input.Changed)}
+    ),
+    "crs_picker": TreeKind(
+        "crs_picker",
+        "QgsProjectionSelectionWidget",
+        {"changed": ("crsChanged", Input.Changed)},
+    ),
+    "file_input": TreeKind(
+        "file_input", "QgsFileWidget", {"changed": ("fileChanged", Input.Changed)}
+    ),
+    "button_box": TreeKind(
+        "button_box",
+        "QDialogButtonBox",
+        {
+            "accepted": ("accepted", Button.Clicked),
+            "cancelled": ("rejected", Button.Clicked),
+        },
+    ),
+    "tab_widget": TreeKind(
+        "tab_widget", "QTabWidget", {"changed": ("currentChanged", Input.Changed)}
+    ),
+    "combo_box": TreeKind(
+        "combo_box",
+        "QComboBox",
+        {
+            "changed": ("currentTextChanged", Input.Changed),
+            "activated": ("activated", Input.Changed),
+        },
     ),
 }
 
@@ -190,10 +218,12 @@ def _mark_tree(method: T, target: TreeTarget, signal: str) -> T:
     return method
 
 
-def _check_payload_annotation(
-    method: Callable[..., Any], payload: type, shown: str
-) -> None:
-    """Refuse a declared handler annotation that is not the signal's payload."""
+def _first_parameter_annotation(method: Callable[..., Any]) -> Any:
+    """The handler's first positional parameter's annotation, or ``empty``.
+
+    ``empty`` means a bare handler or one whose annotation cannot be
+    resolved - neither claims a payload, so neither is ours to judge.
+    """
     try:
         parameters = [
             parameter
@@ -205,19 +235,24 @@ def _check_payload_annotation(
             )
         ]
     except (TypeError, ValueError):
-        return
+        return inspect.Parameter.empty
     if not parameters:
-        return  # a bare handler runs bare
+        return inspect.Parameter.empty
     annotation = parameters[0].annotation
-    if annotation is inspect.Parameter.empty:
-        return  # undeclared: injected without a claim to check
     if isinstance(annotation, str):
-        try:
+        hints: dict[str, Any] = {}
+        with contextlib.suppress(Exception):  # an unresolvable name
             hints = typing_get_type_hints(method)
-        except Exception:  # noqa: BLE001 - an unresolvable name is not ours to judge
-            return
         annotation = hints.get(parameters[0].name, annotation)
-    if annotation is payload:
+    return annotation
+
+
+def _check_payload_annotation(
+    method: Callable[..., Any], payload: type, shown: str
+) -> None:
+    """Refuse a declared handler annotation that is not the signal's payload."""
+    annotation = _first_parameter_annotation(method)
+    if annotation is inspect.Parameter.empty or annotation is payload:
         return
     raise QgisSdkUiError(
         f"{shown}: the handler declares {annotation!r}; this signal "
@@ -250,6 +285,7 @@ class UITree(Component):
         super().__init__(name or derive_id(Path(path).stem))
         self.path = path
         self._resolved: Path | None = None
+        self._fake: FakeUiTree | None = None
 
     def __getattr__(self, kind: str) -> Callable[[str], TreeBinding]:
         if kind.startswith("_"):
@@ -286,13 +322,24 @@ class UITree(Component):
             cls: The surface class declaring the tree.
         """
         if self._resolved is None:
-            self._resolved = resolve_ui_path(cls, self.path)
+            resolved = resolve_ui_path(cls, self.path)
+            if not resolved.exists():
+                raise QgisSdkUiError(
+                    f"{cls.__name__}: {self.path!r} does not exist ({resolved})"
+                )
+            self._resolved = resolved
         return self._resolved
 
     @property
     def fake_tree(self) -> FakeUiTree:
-        """The declared widgets by ``objectName``, without Qt (pure tests)."""
-        return fake_ui_tree(self.resolved_path)
+        """The declared widgets by ``objectName``, without Qt (pure tests).
+
+        Parsed once per copy, so the signals a wire connects to are the
+        ones a test drives.
+        """
+        if self._fake is None:
+            self._fake = fake_ui_tree(self.resolved_path)
+        return self._fake
 
     def validate_id(self, element_id: str, kind: str) -> None:
         """Refuse an id the Designer file does not declare for ``kind``.

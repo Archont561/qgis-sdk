@@ -179,7 +179,7 @@ def _cc_test_surface_onl_p2(_s):
     assert _s.ctx.algorithms is _s.desktop.context.algorithms
     assert _s.ctx.styles is _s.desktop.context.styles
     assert _s.ctx.algorithms.describe("native:buffer").id == "native:buffer"
-    _s.main.surface.show.click()
+    _s.main.surface.show_button.click()
     assert len(_s.desktop.surfaces.dialogs) == 2
     _s.detail = _s.desktop.surfaces.dialogs[1]
 
@@ -226,7 +226,7 @@ def _cc_test_surface_onl_p5(_s):
 
 _CC_TEXT_1 = """from qgis_sdk import QgisSdkPlugin, menu
 from qgis_sdk.core import PluginContext
-from qgis_sdk.ui import Button, Dialog, Text, on
+from qgis_sdk.ui import Button, Dialog, Text
 
 app = QgisSdkPlugin(id="surface_only_native")
 
@@ -238,9 +238,9 @@ class Detail(Dialog):
 
 @app.surface
 class Main(Dialog):
-    show = Button(text="Show")
+    show_button = Button("show", text="Show")
 
-    @on(show).clicked
+    @show_button.clicked
     def show_detail(self):
         self.ctx.ui.show(Detail, initial={"origin": "main"})
 

@@ -153,12 +153,12 @@ def test_describe_accepts_a_provider_and_unbound_surface() -> None:
 
 def test_ui_event_decorators_expose_their_wiring() -> None:
     from qgis_sdk import describe
-    from qgis_sdk.ui import Button, Dialog, on, subscribe
+    from qgis_sdk.ui import Button, Dialog, subscribe
 
     class Window(Dialog):
         go = Button(text="Go")
 
-        @on(go).clicked
+        @go.clicked
         @subscribe("updates", every=2)
         def event(self) -> None:
             pass
@@ -239,13 +239,11 @@ def test_app_descriptions_use_the_owning_application() -> None:
     assert second.describe().id == "child"
 
 
-def test_action_with_ui_handler_wiring_exposes_both_decorations() -> None:
+def test_action_decorations_expose_their_wiring() -> None:
     from qgis_sdk import describe, toolbar
-    from qgis_sdk.ui import on
 
     app = QgisSdkPlugin(id="sample", title="Sample")
 
-    @on("go").clicked
     @toolbar(text="Go")
     @app.action(id="run", title="Run")
     def run(ctx: PluginContext) -> None:
@@ -253,9 +251,7 @@ def test_action_with_ui_handler_wiring_exposes_both_decorations() -> None:
 
     info = describe(run)
     assert len(info.bindings) == 1
-    assert len(info.wires) == 1
-    assert info.wires[0].target == "go"
-    assert info.wires[0].signal == "clicked"
+    assert info.wires == ()
 
 
 def test_description_does_not_run_actions() -> None:

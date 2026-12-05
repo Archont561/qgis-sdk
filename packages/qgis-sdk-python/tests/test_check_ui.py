@@ -45,7 +45,7 @@ _UI001_SOURCE = """
 
 _UI002_SOURCE = """
         from qgis_sdk import ui
-        from qgis_sdk.ui import Dialog, on as wired
+        from qgis_sdk.ui import Dialog, UITree, on as wired
 
 
         class Buffer(Dialog):
@@ -95,6 +95,24 @@ _UI002_SOURCE = """
 
             @wired(unknown_name).clicked
             def unknown(self): ...
+
+
+        class TreeForm(Dialog):
+            tree = UITree("buffer.ui")
+            go = Button(text="Go")
+
+            @tree.button("gone2").clicked
+            def gone(self): ...
+
+            @go.clicked
+            def went(self): ...
+
+
+        class NoTree(Dialog):
+            tree = UITree("nope.ui")
+
+            @tree.button("go").clicked
+            def go(self): ...
         """
 
 
@@ -102,7 +120,7 @@ _UI005_SOURCE = """
         from qgis.PyQt.QtWidgets import QLabel
 
         from qgis_sdk import ui
-        from qgis_sdk.ui import Button, Custom, Dialog, Dock, Row, on
+        from qgis_sdk.ui import Button, Custom, Dialog, Dock, Row, UITree, on
 
 
         def make_label(parent=None):
@@ -141,6 +159,17 @@ _UI005_SOURCE = """
             def titled(self): ...
 
             @on(nowhere).clicked
+            def lost(self): ...
+
+
+        class NewBroken(Dock):
+            title = "New"
+            clear = "clear"
+
+            @clear.clicked
+            def cleared(self): ...
+
+            @missing.clicked
             def lost(self): ...
         """
 
@@ -218,6 +247,13 @@ def _an_on_name_missing_facts1(found):
             "UI005:51:@on(unknown_name) in Constants: the class declares no "
             "component named 'unknown_name'"
         ),
+        # The flat form: ``tree = UITree(...)`` with ``@tree.<kind>("<id>")``
+        # and the missing file it points at.
+        (
+            "UI002:59:@tree.button('gone2') in TreeForm: buffer.ui declares "
+            "no widget named 'gone2'"
+        ),
+        ("UI002:66:tree = UITree('nope.ui'): pkg/nope.ui does not exist"),
     ]
     assert "distance, go" in found[0].remediation
     assert all(d.severity == "error" for d in found)
@@ -251,6 +287,12 @@ def _declared_surfaces_are_read_phase1(found):
         (
             "UI005:43:@on(nowhere) in Broken: the class declares no component "
             "named 'nowhere'"
+        ),
+        # The flat binding form: ``@attribute.<signal>``.
+        ("UI005:51:@clear.clicked in NewBroken: 'clear' is a str, not a component"),
+        (
+            "UI005:54:@missing.clicked in NewBroken: the class declares no "
+            "component named 'missing'"
         ),
     ]
     assert all(d.severity == "error" for d in found)

@@ -192,7 +192,7 @@ def test_tabs_show_one_page_at_a_time_and_report_switches(
             [Column("input", [Text("note")]), Column("output", [Text("result")])],
         )
     )
-    tabs.changed(seen.append)
+    tabs.changed(lambda event: seen.append(event.value))
 
     assert tabs.pages == ("input", "output")
     assert tabs.current() == "input"
