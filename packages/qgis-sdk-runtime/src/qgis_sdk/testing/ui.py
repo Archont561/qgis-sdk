@@ -231,6 +231,30 @@ def _context_of(_s: _CcState) -> UiContext:
     return UiContext(_s.notifications, _s.view, _s.scope, UiServices(**_s.services))
 
 
+def _find_component(root: Any, name: str) -> Any:
+    """The node ``name`` under a component root: by name, tree, or Qt widget."""
+    from qgis_sdk.ui.components import UITree
+    from qgis_sdk.ui.wiring._connect import _find
+
+    if root.name == name:
+        return root
+    if isinstance(root, UITree):
+        found = _find(root, name)
+        if found is None:
+            raise QgisSdkUiError(f"{root.path} declares no widget {name!r}")
+        return found
+    finder = getattr(root, "find", None)
+    if finder is None:
+        raise QgisSdkUiError(f"{root.name!r} has no children to search")
+    try:
+        return finder(name)
+    except QgisSdkUiError:
+        found = _find(root, name)
+        if found is None:
+            raise
+        return found
+
+
 @dataclass(slots=True)
 class BuiltSurface:
     """A surface built under the fake: the instance, its root and its context.
@@ -253,12 +277,7 @@ class BuiltSurface:
         """
         root = self.root
         if isinstance(root, Component):
-            if root.name == name:
-                return root
-            finder = getattr(root, "find", None)
-            if finder is None:
-                raise QgisSdkUiError(f"{root.name!r} has no children to search")
-            return finder(name)
+            return _find_component(root, name)
         finder = getattr(root, "find", None)
         if callable(finder):
             return finder(name)
@@ -300,4 +319,3 @@ def build_surface(
             f"{surface.__name__} is a widget surface; it needs Qt and a host to open"
         )
     return _build_surface_tail1(**{**globals(), **locals()})
-

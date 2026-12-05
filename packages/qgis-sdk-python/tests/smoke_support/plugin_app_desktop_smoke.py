@@ -126,7 +126,7 @@ from qgis.PyQt.QtWidgets import QApplication, QLabel, QPushButton
 from qgis_sdk import QgisSdkPlugin, menu, shortcut, toolbar
 from qgis_sdk.core import PluginContext
 from qgis_sdk.providers import Provider
-from qgis_sdk.ui import Dialog, on
+from qgis_sdk.ui import Button, Dialog
 
 calls = []
 closed = []
@@ -143,11 +143,9 @@ class Detail(Dialog):
 @app.surface
 class Report(Dialog):
     title = "Application report"
-    def build(self, ctx):
-        button = QPushButton("Run")
-        button.setObjectName("go")
-        return button
-    @on("go").clicked
+    go = Button("go", text="Run")
+
+    @go.clicked
     def run_clicked(self):
         wire_results.append(self.ctx.actions.double(value=21))
         capability_results.append((self.ctx.desktop.iface, self.ctx.algorithms.describe("native:buffer").id, self.ctx.styles))
@@ -208,7 +206,10 @@ try:
         plugin.desktop_bindings.placed[0].trigger()
     result["actions_and_dialogs"] = all(module.calls == [True] and len(plugin.surfaces.dialogs) == 1 and plugin.runtime.actions["double"](value=21) == 42 for plugin, module in zip((first, second), modules))
     for plugin in (first, second):
-        button = plugin.surfaces.dialogs[0].widget.findChild(QPushButton, "go")
+        buttons = plugin.surfaces.dialogs[0].widget.findChildren(QPushButton)
+        button = next(
+            (b for b in buttons if b.objectName().rsplit("/", 1)[-1] == "go"), None
+        )
         if button is None:
             raise RuntimeError("wired button was not mounted")
         button.click()

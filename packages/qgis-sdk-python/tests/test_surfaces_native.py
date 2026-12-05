@@ -615,15 +615,16 @@ def test_build_may_return_a_catalogue_component_which_the_host_mounts(
     assert note.attached is False
 
 
-def test_ctx_ui_refuses_a_surface_the_plugin_does_not_list(desktop: Any) -> None:
-    from qgis_sdk.ui import Dialog
+def test_ctx_ui_opens_a_surface_the_plugin_does_not_list(desktop: Any) -> None:
+    from qgis_sdk.ui import Dialog, Text
 
     class Stray(Dialog):
-        def build(self, ctx) -> object:
-            return object()
+        title = "Stray"
+        note = Text()
 
-    with pytest.raises(QgisSdkUiError, match="Stray is not registered"):
-        desktop.context.ui.show(Stray)
+    desktop.context.ui.show(Stray)
+    assert isinstance(desktop.context.ui.dialogs[-1].surface, Stray)
+    desktop.context.ui.close_all()
 
 
 def test_a_dock_is_one_instance_behind_a_checkable_toggle_with_remembered_visibility(

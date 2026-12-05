@@ -5,7 +5,7 @@ from collections.abc import Iterator
 
 from qgis_sdk_tools.check.diagnostics import Diagnostic
 
-from ._contexts import COMPOUND, MISSING, CheckContext, DeclaredSite
+from ._contexts import COMPOUND, MISSING, CheckContext, DeclaredSite, UiScope
 from ._functions import Names, bound_attributes
 
 
@@ -36,47 +36,51 @@ def _custom_diagnostic(
     )
 
 
-def _literal_on_diagnostic(name: str, kind: str, site: DeclaredSite) -> tuple[str, str]:
+def _literal_on_diagnostic(
+    name: str, kind: str, site: DeclaredSite, label: str
+) -> tuple[str, str]:
     """The UI005 wording for a class attribute that is a literal, not a component."""
     return (
-        f"@on({name}) in {site.node.name}: {name!r} is {kind}, not a component",
+        f"{label} in {site.node.name}: {name!r} is {kind}, not a component",
         (
             f"Assign a catalogue component to the class attribute "
-            f"({name} = Button(text=...)) and wire @on({name}), or pass "
-            f"the widget's objectName as a string: @on({name!r})."
+            f"({name} = Button(text=...)) and wire {label}, or point the "
+            f"binding at the widget's objectName in a UITree."
         ),
     )
 
 
-def _missing_on_diagnostic(name: str, site: DeclaredSite) -> tuple[str, str]:
-    """The UI005 wording for an ``@on`` name the class never declares."""
+def _missing_on_diagnostic(
+    name: str, site: DeclaredSite, label: str
+) -> tuple[str, str]:
+    """The UI005 wording for a binding name the class never declares."""
     return (
         (
-            f"@on({name}) in {site.node.name}: the class declares no component "
+            f"{label} in {site.node.name}: the class declares no component "
             f"named {name!r}"
         ),
         (
             f"Declare the component as a class attribute ({name} = "
-            f"Button(text=...)) above the method, or pass the widget's "
-            f"objectName as a string: @on({name!r})."
+            f"Button(text=...)) above the method, or bind the widget's "
+            f"objectName through a UITree."
         ),
     )
 
 
 def _on_diagnostic(
-    decorator: ast.expr, name: str, site: DeclaredSite
+    decorator: ast.expr, name: str, site: DeclaredSite, label: str
 ) -> Diagnostic | None:
-    """UI005 for an ``@on(NAME)`` that resolves to no component."""
+    """UI005 for a binding decorator that resolves to no component."""
     value = site.bound.get(name, MISSING)
     if value is not MISSING:
         kind = _literal_kind(value)  # type: ignore[arg-type]
         if kind is None:
             return None  # a call, a name, an attribute: the host resolves it
-        message, remediation = _literal_on_diagnostic(name, kind, site)
+        message, remediation = _literal_on_diagnostic(name, kind, site, label)
     elif name in site.names.module_names:
         return None  # a module-level component or import: the host decides
     else:
-        message, remediation = _missing_on_diagnostic(name, site)
+        message, remediation = _missing_on_diagnostic(name, site, label)
     return Diagnostic(
         rule="UI005",
         path=site.path,
@@ -85,6 +89,109 @@ def _on_diagnostic(
         message=message,
         remediation=remediation,
     )
+
+
+def _flat_binding_name(decorator: ast.expr, site: DeclaredSite) -> str | None:
+    """The attribute a flat ``@attribute.<signal>`` decorator binds, if any."""
+    if not isinstance(decorator, ast.Attribute):
+        return None
+    if not isinstance(decorator.value, ast.Name):
+        return None
+    name = decorator.value.id
+    return None if name in site.names.constants else name
+
+
+def _binding_diagnostic(decorator: ast.expr, site: DeclaredSite) -> Diagnostic | None:
+    """UI005 for one method decorator, in either the legacy or flat form."""
+    target = site.names.on_target(decorator)
+    if isinstance(target, ast.Name) and target.id not in site.names.constants:
+        return _on_diagnostic(decorator, target.id, site, f"@on({target.id})")
+    if target is not None:
+        return None  # a string target: UI002's Designer-file pass
+    name = _flat_binding_name(decorator, site)
+    if name is None or not isinstance(decorator, ast.Attribute):
+        return None
+    return _on_diagnostic(decorator, name, site, f"@{name}.{decorator.attr}")
+
+
+def _literal_arg(call: ast.Call) -> str | None:
+    """The first positional argument of ``call`` when it is a string literal."""
+    if not call.args:
+        return None
+    first = call.args[0]
+    return (
+        first.value
+        if isinstance(first, ast.Constant) and isinstance(first.value, str)
+        else None
+    )
+
+
+def _tree_id(decorator: ast.expr, trees: tuple[str, ...]) -> tuple[str, str] | None:
+    """The ``(tree attr, element id)`` a ``@tree.<kind>("<id>")`` spells."""
+    if not isinstance(decorator, ast.Attribute) or not isinstance(
+        decorator.value, ast.Call
+    ):
+        return None
+    call = decorator.value
+    element = _literal_arg(call)
+    func = call.func
+    if element is None or not (
+        isinstance(func, ast.Attribute)
+        and isinstance(func.value, ast.Name)
+        and func.value.id in trees
+    ):
+        return None
+    return func.value.id, element
+
+
+def _ui_name_diagnostic(
+    decorator: ast.expr, name: str, scope: UiScope, label: str
+) -> Diagnostic:
+    return Diagnostic(
+        rule="UI002",
+        path=scope.path,
+        line=decorator.lineno,
+        column=decorator.col_offset + 1,
+        message=(
+            f"{label} in {scope.node.name}: {scope.ui} declares no "
+            f"widget named {name!r}"
+        ),
+        remediation=(
+            f"Use one of the objectNames the file declares ({scope.known}) or "
+            "name the widget in Qt Designer; wiring fails when the "
+            "surface opens otherwise."
+        ),
+    )
+
+
+def check_ui_names(node: ast.ClassDef, context: CheckContext) -> Iterator[Diagnostic]:
+    """Yield UI002 when ``@on`` names no widget in the Designer file."""
+    from ._functions import ui_scope
+
+    scope = ui_scope(node, context)
+    if scope is None:
+        return
+    if scope.error is not None:
+        yield scope.error
+        return
+    for method in node.body:
+        if not isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        for decorator in method.decorator_list:
+            target = context.names.on_target(decorator)
+            if target is not None:
+                name = literal_name(target, context.names)
+                label = f"@on({name!r})" if name is not None else "@on"
+            else:
+                tree_id = _tree_id(decorator, scope.trees)
+                if tree_id is None:
+                    continue
+                _tree, element = tree_id
+                name = element
+                label = f"@{ast.unparse(decorator.value.func)}({element!r})"
+            if name is None or name in scope.declared:
+                continue
+            yield _ui_name_diagnostic(decorator, name, scope, label)
 
 
 def check_declared(node: ast.ClassDef, context: CheckContext) -> Iterator[Diagnostic]:
@@ -99,10 +206,7 @@ def check_declared(node: ast.ClassDef, context: CheckContext) -> Iterator[Diagno
         if not isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
         for decorator in method.decorator_list:
-            target = site.names.on_target(decorator)
-            if not isinstance(target, ast.Name) or target.id in site.names.constants:
-                continue
-            diagnostic = _on_diagnostic(decorator, target.id, site)
+            diagnostic = _binding_diagnostic(decorator, site)
             if diagnostic is not None:
                 yield diagnostic
 
@@ -180,6 +284,50 @@ def literal_name(target: ast.expr | None, names: Names) -> str | None:
     if isinstance(target, ast.Name):
         return names.constants.get(target.id)
     return None
+
+
+def _uitree_call(value: ast.expr) -> ast.Call | None:
+    """``value`` as a ``UITree(...)`` call, when it is one."""
+    if not isinstance(value, ast.Call):
+        return None
+    func = value.func
+    if not (isinstance(func, ast.Name) and func.id == "UITree"):
+        return None
+    return value if value.args else None
+
+
+def _uitree_file(value: ast.expr) -> str | None:
+    """The path a ``UITree("x.ui")`` call holds, when it holds a literal."""
+    call = _uitree_call(value)
+    if call is None:
+        return None
+    first = call.args[0]
+    if isinstance(first, ast.Constant) and isinstance(first.value, str):
+        return first.value
+    return None
+
+
+def tree_file(node: ast.ClassDef) -> tuple[str, tuple[str, ...]] | None:
+    """The Designer path a ``tree = UITree("x.ui")`` attribute holds, if any."""
+    trees: list[str] = []
+    ui: str | None = None
+    for statement in node.body:
+        if isinstance(statement, ast.Assign):
+            targets, value = statement.targets, statement.value
+        elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+            targets, value = [statement.target], statement.value
+        else:
+            continue
+        found = _uitree_file(value)
+        if found is None:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name):
+                trees.append(target.id)
+                ui = found
+    if ui is None:
+        return None
+    return ui, tuple(trees)
 
 
 def class_constant(node: ast.ClassDef, name: str) -> object:

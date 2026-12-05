@@ -163,8 +163,11 @@ class SurfaceHostMixin1:
     def _registered(self, surface: type) -> BoundSurface:
         try:
             return self._bindings.surface(surface)
-        except QgisSdkError as error:
-            raise QgisSdkUiError(str(error)) from error
+        except QgisSdkError:
+            # ctx.ui.show windows any Surface class, listed or not.
+            from qgis_sdk.ui.surfaces import describe_surface
+
+            return BoundSurface(describe_surface(surface), cls=surface)
 
     def _settings(self) -> Any | None:
         context = self._context

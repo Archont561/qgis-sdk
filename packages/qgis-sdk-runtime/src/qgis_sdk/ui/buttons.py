@@ -8,10 +8,10 @@ a handler on the plain ``Button``'s ``clicked`` signal.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
-from .components import Component
+from .components import Button, Component
+from .components._base._signal import Signal
 
 
 class AcceptCancel(Component):
@@ -43,39 +43,28 @@ class AcceptCancel(Component):
         super().__init__(name, label=label)
         self.accept_text = accept_text
         self.cancel_text = cancel_text
-        self._accepted: list[Callable[[], None]] = []
-        self._cancelled: list[Callable[[], None]] = []
 
-    def accepted(self, listener: Callable[[], None]) -> Callable[[], None]:
-        """Call ``listener()`` on Accept; returns the unsubscribe.
+    @property
+    def accepted(self) -> Signal[Any]:
+        """The Accept signal: handlers attach here, each press carries ``Clicked``."""
+        return Signal(self, "accepted", Button.Clicked)
 
-        Args:
-            listener: What each Accept press is handed to.
-        """
-        return _subscribe(self._accepted, listener)
-
-    def cancelled(self, listener: Callable[[], None]) -> Callable[[], None]:
-        """Call ``listener()`` on Cancel; returns the unsubscribe.
-
-        Args:
-            listener: What each Cancel press is handed to.
-        """
-        return _subscribe(self._cancelled, listener)
+    @property
+    def cancelled(self) -> Signal[Any]:
+        """The Cancel signal: handlers attach here, each press carries ``Clicked``."""
+        return Signal(self, "cancelled", Button.Clicked)
 
     def accept(self) -> None:
         """Press Accept."""
-        for listener in tuple(self._accepted):
-            listener()
+        self.accepted.emit(Button.Clicked(name=self.name))
 
     def cancel(self) -> None:
         """Press Cancel."""
-        for listener in tuple(self._cancelled):
-            listener()
+        self.cancelled.emit(Button.Clicked(name=self.name))
 
     def dispose(self) -> None:
         super().dispose()
-        self._accepted.clear()
-        self._cancelled.clear()
+        self.__dict__.pop("_signal_listeners", None)
 
     def snapshot(self) -> dict[str, Any]:
         node = super().snapshot()
@@ -88,15 +77,3 @@ class AcceptCancel(Component):
             self.accept()
         elif value == "cancel":
             self.cancel()
-
-
-def _subscribe(
-    listeners: list[Callable[[], None]], listener: Callable[[], None]
-) -> Callable[[], None]:
-    listeners.append(listener)
-
-    def unsubscribe() -> None:
-        if listener in listeners:
-            listeners.remove(listener)
-
-    return unsubscribe

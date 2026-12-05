@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -48,7 +48,6 @@ class Button(Component):
     ) -> None:
         super().__init__(name, label=label if label is not None else text)
         self._text = text
-        self._listeners: list[Callable[[Any], None]] = []
 
     @property
     def text(self) -> str:
@@ -70,13 +69,11 @@ class Button(Component):
 
     def click(self) -> None:
         """Press the button: the fake's way to drive what the user would."""
-        payload = type(self).Clicked(name=self.name)
-        for listener in tuple(self._listeners):
-            listener(payload)
+        self.clicked.emit(type(self).Clicked(name=self.name))
 
     def dispose(self) -> None:
         super().dispose()
-        self._listeners.clear()
+        self.__dict__.pop("_signal_listeners", None)
 
     def snapshot(self) -> dict[str, Any]:
         node = super().snapshot()

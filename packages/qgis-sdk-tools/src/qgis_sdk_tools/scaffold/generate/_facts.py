@@ -104,7 +104,7 @@ the module stays importable by the pure tests, ``describe_bindings`` and
 
 from __future__ import annotations
 
-from qgis_sdk.ui import Button, Dialog, Form, LogView, Number, on
+from qgis_sdk.ui import Button, Dialog, Form, LogView, Number
 
 
 class PingDialog(Dialog):
@@ -117,7 +117,7 @@ class PingDialog(Dialog):
     ping = Button(text="Ping")  # objectName buttons/ping
     answers = LogView(label="Answers")  # shows ctx.log as it arrives
 
-    @on(ping).clicked  # connected after build(); gone with the window
+    @ping.clicked  # connected after build(); gone with the window
     def pinged(self) -> None:
         """Read the form and call the plugin's own action from the handler."""
         answer = self.ctx.actions.ping(value=self.form.values()["value"])

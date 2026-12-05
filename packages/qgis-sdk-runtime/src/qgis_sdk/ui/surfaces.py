@@ -92,9 +92,12 @@ class Surface:
             kwargs: Class keywords the subclass was given (``area=``...).
         """
         super().__init_subclass__(**kwargs)
-        from qgis_sdk.ui.components import TreeTarget
+        from qgis_sdk.ui.components import TreeTarget, UITree
         from qgis_sdk.ui.wiring import wires_of
 
+        for value in vars(cls).values():
+            if isinstance(value, UITree):
+                value.resolve_for(cls)
         for _method, wire in wires_of(cls):
             target = wire.target
             if isinstance(target, TreeTarget):

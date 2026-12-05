@@ -1,10 +1,10 @@
-"""``@on``/``@subscribe``, ``ctx.on``, ``ui=`` and the behaviour mixins without Qt (TASK-96 AC 1).
+"""Signal wires, ``@subscribe``, ``ctx.on`` and the behaviour mixins without Qt.
 
 A surface's methods are plain methods: a test calls them with a fake
-context, and :func:`qgis_sdk.testing.build_surface` wires them to a
-hand-built catalogue tree or to the fake tree read from a Designer file,
-exactly as the host does, with every connection dropped when the scope
-closes.
+context, and :func:`qgis_sdk.testing.build_surface` wires them to the
+declared components or to the fake tree behind a ``UITree``, exactly as
+the host does, with every connection dropped when the scope closes
+(decision-87: element wiring is the signal decorators).
 """
 
 from __future__ import annotations
@@ -48,11 +48,11 @@ from qgis_sdk.ui import (
     SubscribesStreams,
     Tabs,
     Text,
-    on,
+    UITree,
     subscribe,
     wires_of,
 )
-from qgis_sdk.ui.uifile import FakeUiTree, read_ui, ui_names
+from qgis_sdk.ui.uifile import read_ui, ui_names
 from qgis_sdk.ui.wiring import Wire
 
 
@@ -71,52 +71,38 @@ class _CcReturn:
 
 
 def _cc_test_a_designer__p1(_s):
-    class Missing(Dialog):
-        ui = str(_s.ui_file)
+    with pytest.raises(QgisSdkUiError, match="declares no widget 'radius'"):
 
-        @on("radius").changed
-        def radius(self, value: float) -> None: ...
+        class Missing(Dialog):
+            tree = UITree(str(_s.ui_file))
 
-        _s.radius = radius
-
-    _s.Missing = Missing
-
-    with pytest.raises(QgisSdkUiError, match="no node named 'radius'"):
-        build_surface(_s.Missing, _s.ctx)
+            @tree.double_spin_box("radius").changed
+            def radius(self, value: float) -> None: ...
 
 
 def _cc_test_a_designer__p2(_s):
+    with pytest.raises(AttributeError, match="no signal 'clicked'"):
 
-    class WrongSignal(Dialog):
-        ui = str(_s.ui_file)
+        class WrongSignal(Dialog):
+            tree = UITree(str(_s.ui_file))
 
-        @on("note", "valueChanged")
-        def note(self, value: object) -> None: ...
+            @tree.line_edit("note").clicked
+            def note(self, value: object) -> None: ...
 
-        _s.note = note
+    with pytest.raises(QgisSdkUiError, match="does not exist"):
 
-    _s.WrongSignal = WrongSignal
-
-    with pytest.raises(QgisSdkUiError, match="has no such signal"):
-        build_surface(_s.WrongSignal, _s.ctx)
-
-    class NoFile(Dialog):
-        ui = "nowhere.ui"
-
-    _s.NoFile = NoFile
+        class NoFile(Dialog):
+            tree = UITree("nowhere.ui")
 
 
 def _cc_test_a_designer__p3(_s):
-
-    with pytest.raises(QgisSdkUiError, match="does not exist"):
-        _s.NoFile().build(_s.ctx)
 
     class Nothing(Dialog):
         pass
 
     _s.Nothing = Nothing
 
-    with pytest.raises(NotImplementedError, match="Designer file"):
+    with pytest.raises(NotImplementedError, match="assembled node"):
         _s.Nothing().build(_s.ctx)
 
 
@@ -167,8 +153,9 @@ def _a_failing_or_malformed_facts1(heard, runtime):
 
 def _on_wires_to_the_facts1123(built):
     tree = built.root
-    assert isinstance(tree, FakeUiTree)
-    assert tree.names == ("BufferForm", "distance", "note", "go", "layer", "buttons")
+    assert isinstance(tree, UITree)
+    fake = tree.fake_tree
+    assert fake.names == ("BufferForm", "distance", "note", "go", "layer", "buttons")
     distance = built.find("distance")
     assert distance.widget_class == "QDoubleSpinBox"
     _on_wires_to_the_facts112(built, distance)
@@ -310,36 +297,29 @@ def plugin_of(runtime: PluginRuntime) -> WiringPlugin:
 
 
 class BufferDialog(Dialog):
-    def build(self, ctx) -> Column:
-        self.seen: list[object] = []
-        return Column(
-            "root",
-            [
-                Number("distance"),
-                Text("note"),
-                Button("go", "Go"),
-                Tabs("pages", [Column("a", []), Column("b", [])]),
-                AcceptCancel("buttons"),
-            ],
-        )
+    distance = Number("distance")
+    note = Text("note")
+    go_button = Button("go", "Go")
+    pages = Tabs("pages", [Column("a", []), Column("b", [])])
+    buttons = AcceptCancel("buttons")
 
-    @on("distance").changed
+    @distance.changed
     def distance_changed(self, event: Input.Changed) -> None:
         self.seen.append(("distance", event.value))
 
-    @on("note").edited
+    @note.changed
     def note_edited(self, event: Input.Changed) -> None:
         self.seen.append(("note", event.value))
 
-    @on("go", "clicked")
+    @go_button.clicked
     def go(self) -> None:
         self.seen.append(("go", self.ctx.actions.buffer(distance=2)))
 
-    @on("pages").changed
-    def page(self, name: str) -> None:
-        self.seen.append(("page", name))
+    @pages.changed
+    def page(self, event: Tabs.Changed) -> None:
+        self.seen.append(("page", event.value))
 
-    @on("buttons").accepted
+    @buttons.accepted
     def accepted(self) -> None:
         self.seen.append(("accepted", None))
 
@@ -347,6 +327,7 @@ class BufferDialog(Dialog):
 def test_on_connects_after_build_and_disconnects_with_the_scope(ctx: UiContext) -> None:
     built = build_surface(BufferDialog, ctx)
     dialog = built.surface
+    dialog.seen = []
 
     built.find("distance").set_value(3)
     built.find("note").set_value("hi")
@@ -376,64 +357,49 @@ def test_the_methods_are_plain_methods_a_test_calls_directly(ctx: UiContext) -> 
     dialog.go()
     assert dialog.seen == [("distance", 7.5), ("go", "buffered 2.0")]
     assert [
-        (name, wire.target, wire.signal) for name, wire in wires_of(BufferDialog)
+        (name, wire.target.name, wire.signal) for name, wire in wires_of(BufferDialog)
     ] == [
         ("distance_changed", "distance", "changed"),
-        ("note_edited", "note", "edited"),
+        ("note_edited", "note", "changed"),
         ("go", "go", "clicked"),
         ("page", "pages", "changed"),
         ("accepted", "buttons", "accepted"),
     ]
 
 
-def test_a_name_no_node_carries_is_refused_before_anything_connects(
-    ctx: UiContext,
-) -> None:
-    class Wrong(Dialog):
-        def build(self, ctx) -> Column:
-            return Column("root", [Number("distance")])
+def test_a_binding_the_class_does_not_declare_fails_where_it_is_written() -> None:
+    with pytest.raises(NameError):
 
-        @on("radius").changed
-        def radius(self, value: float) -> None: ...
+        class Wrong(Dialog):
+            distance = Number("distance")
 
-    with pytest.raises(QgisSdkUiError, match="no node named 'radius'"):
-        build_surface(Wrong, ctx)
+            @radius.changed  # noqa: F821 - the name must not exist
+            def radius(self, value: float) -> None: ...
 
-    class WrongSignal(Dialog):
-        def build(self, ctx) -> Column:
-            return Column("root", [Number("distance")])
+    with pytest.raises(AttributeError, match="clicked"):
 
-        @on("distance").clicked
-        def clicked(self) -> None: ...
+        class WrongSignal(Dialog):
+            distance = Number("distance")
 
-    with pytest.raises(QgisSdkUiError, match="Number 'distance' has no such signal"):
-        build_surface(WrongSignal, ctx)
+            @distance.clicked
+            def clicked(self) -> None: ...
 
 
 def test_the_decorators_refuse_what_they_cannot_mark() -> None:
-    with pytest.raises(AttributeError, match="no signal 'hovered'"):
-        getattr(on("x"), "hovered")  # noqa: B009
-    with pytest.raises(QgisSdkUiError, match="needs a signal"):
-
-        @on("x")
-        def bare(self) -> None: ...
-
-    with pytest.raises(QgisSdkUiError, match="name of a node"):
-        on("")
+    with pytest.raises(AttributeError, match="hovered"):
+        getattr(Button("b"), "hovered")  # noqa: B009
     with pytest.raises(QgisSdkUiError, match="id of a stream"):
         subscribe("")
-    with pytest.raises(QgisSdkUiError, match="instance method"):
-        on("x").changed(object())  # type: ignore[arg-type]
-    assert Wire("on", "x", "changed").request == {}
+    with pytest.raises(QgisSdkUiError, match="decorates a function"):
+        Button("b").clicked(object())  # type: ignore[arg-type]
+    assert Wire("on", Button("b"), "clicked").request == {}
 
 
 # -- @subscribe, ctx.on and the echo flag -----------------------------------------------
 
 
 class Watcher(Dialog):
-    def build(self, ctx) -> Column:
-        self.events: list[StreamEvent] = []
-        return Column("root", [Button("poke", "Poke")])
+    poke = Button("poke", "Poke")
 
     @subscribe("ticks")
     def tick(self, event: StreamEvent) -> None:
@@ -443,9 +409,13 @@ class Watcher(Dialog):
     def count(self, event: StreamEvent) -> None:
         self.events.append(event)
 
-    @on("poke").clicked
-    def poke(self) -> None:
+    @poke.clicked
+    def pressed(self) -> None:
         self.ctx.actions.poke(value=9)
+
+    def build(self, ctx) -> Column:
+        self.events: list[StreamEvent] = []
+        return super().build(ctx)
 
 
 def test_subscribe_opens_the_streams_after_build_and_flags_the_view_s_own_echo(
@@ -587,25 +557,24 @@ def test_on_wires_to_the_fake_tree_of_a_designer_file(
     ui_file: Path, ctx: UiContext
 ) -> None:
     class FromFile(Dialog):
-        ui = str(ui_file)
+        tree = UITree(str(ui_file))
 
         def __init__(self) -> None:
             self.seen: list[object] = []
 
-        @on("distance").changed
-        def distance(self, value: float) -> None:
-            # A Designer tree's widgets are plain widgets: raw values, not payloads.
-            self.seen.append(("distance", value))
+        @tree.double_spin_box("distance").changed
+        def distance(self, event: Input.Changed) -> None:
+            self.seen.append(("distance", event.value))
 
-        @on("go").clicked
+        @tree.button("go").clicked
         def go(self) -> None:
             self.seen.append(("go", self.ctx.actions.buffer(distance=1)))
 
-        @on("layer", "layerChanged")
-        def layer(self, layer: object) -> None:
-            self.seen.append(("layer", layer))
+        @tree.layer_picker("layer").changed
+        def layer(self, event: Input.Changed) -> None:
+            self.seen.append(("layer", event.value))
 
-        @on("buttons").cancelled
+        @tree.button_box("buttons").cancelled
         def cancelled(self) -> None:
             self.seen.append(("cancel", None))
 
@@ -712,7 +681,7 @@ def test_has_accept_cancel_wires_a_designer_button_box(
     ui_file: Path, ctx: UiContext
 ) -> None:
     class FromFile(HasAcceptCancel, Dialog):
-        ui = str(ui_file)
+        tree = UITree(str(ui_file))
         buttons = "buttons"
 
         def on_accept(self) -> None:

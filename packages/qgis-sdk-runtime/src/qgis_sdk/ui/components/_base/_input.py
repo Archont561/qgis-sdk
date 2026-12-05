@@ -9,7 +9,6 @@ from qgis_sdk.models import FileRef
 from qgis_sdk.ui.form_fields import FieldSpec, coerce_value, label_for
 
 from ._component import Component
-from ._option import Listener
 from ._signal import Signal
 
 __all__ = ["Input"]
@@ -104,9 +103,7 @@ class _InputMixin1:
         if value == self._value and type(value) is type(self._value):
             return
         self._value = value
-        payload = type(self).Changed(name=self.name, value=value)
-        for listener in tuple(self._listeners):
-            listener(payload)
+        self.changed.emit(type(self).Changed(name=self.name, value=value))
 
 
 class _InputMixin2:
@@ -160,14 +157,13 @@ class Input(_InputMixin1, _InputMixin2, Component):
     ) -> None:
         super().__init__(name, label=label)
         self.required = required
-        self._listeners: list[Listener] = []
         self._value: object = self._default()
         if value is not None:
             self.set_value(value)
 
     def dispose(self) -> None:
         super().dispose()
-        self._listeners.clear()
+        self.__dict__.pop("_signal_listeners", None)
 
     def snapshot(self) -> dict[str, Any]:
         value = self._value

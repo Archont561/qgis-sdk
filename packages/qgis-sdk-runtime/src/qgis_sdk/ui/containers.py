@@ -11,12 +11,14 @@ works before any widget exists.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from qgis_sdk.models import QgisSdkUiError
 
 from .components import Component, Container
+from .components._base._signal import Signal
 
 __all__ = ["Group", "Panel", "Row", "Tabs"]
 
@@ -110,7 +112,6 @@ class Tabs(Container):
         # ``None`` means the first page, whose name may arrive after the
         # class body that declared it ran.
         self._current: str | None = None
-        self._listeners: list[Callable[[str], None]] = []
         if current is not None:
             self.set_current(current)
 
@@ -136,23 +137,21 @@ class Tabs(Container):
             )
         self._commit(name)
 
-    def changed(self, listener: Callable[[str], None]) -> Callable[[], None]:
-        """Call ``listener(name)`` on each switch; returns the unsubscribe.
+    @dataclass(frozen=True)
+    class Changed:
+        """What a switch hands its handlers: the tabs' name and the page."""
 
-        Args:
-            listener: What each page change is handed to.
-        """
-        self._listeners.append(listener)
+        name: str
+        value: str
 
-        def unsubscribe() -> None:
-            if listener in self._listeners:
-                self._listeners.remove(listener)
-
-        return unsubscribe
+    @property
+    def changed(self) -> Signal[Any]:
+        """The switch signal: handlers attach here, each switch carries ``Changed``."""
+        return Signal(self, "changed", type(self).Changed)
 
     def dispose(self) -> None:
         super().dispose()
-        self._listeners.clear()
+        self.__dict__.pop("_signal_listeners", None)
 
     def snapshot(self) -> dict[str, Any]:
         node = super().snapshot()
@@ -181,5 +180,4 @@ class Tabs(Container):
         if name == self.current():
             return
         self._current = name
-        for listener in tuple(self._listeners):
-            listener(name)
+        self.changed.emit(type(self).Changed(name=self.name, value=name))

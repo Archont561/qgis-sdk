@@ -56,8 +56,6 @@ try:
         QDialogButtonBox,
         QDoubleSpinBox,
         QPushButton,
-        QVBoxLayout,
-        QWidget,
     )
 except ImportError as error:  # pragma: no cover - depends on the host
     pytest.skip(f"native wiring needs QGIS: {error}", allow_module_level=True)
@@ -81,12 +79,13 @@ from qgis_sdk.ui import (
     Column,
     Dialog,
     HasAcceptCancel,
+    Input,
     JobProgress,
     Number,
     Row,
     RunsJobs,
     StreamEvent,
-    on,
+    UITree,
     snapshot_names,
     subscribe,
     ui_snapshot,
@@ -107,6 +106,7 @@ UI_FILE = """\
 """
 
 EVENTS: list[tuple[str, object]] = []
+FILE_SURFACE: type[Dialog] | None = None
 
 
 @dataclass(frozen=True)
@@ -140,25 +140,17 @@ class Ticker:
 
 class BufferDialog(RunsJobs, HasAcceptCancel, Dialog):
     title = "Buffer"
+    distance = Number()
+    run_button = Button("run", text="Run")
+    progress = JobProgress("job")
+    buttons = AcceptCancel()
 
-    def build(self, ctx) -> Column:
-        self.progress = JobProgress("job")
-        return Column(
-            "root",
-            [
-                Number("distance"),
-                Button("run"),
-                self.progress,
-                AcceptCancel(),
-            ],
-        )
-
-    @on("distance").changed
-    def distance(self, event) -> None:
+    @distance.changed
+    def read_distance(self, event: Input.Changed) -> None:
         EVENTS.append(("distance", event.value))
 
-    @on("run").clicked
-    def ran(self, event: object) -> None:
+    @run_button.clicked
+    def ran(self, event: Button.Clicked) -> None:
         EVENTS.append(("ran", event))
         EVENTS.append(("thread", threading.current_thread() is threading.main_thread()))
 
@@ -175,53 +167,42 @@ class Declared(Dialog):
     reset = Button(text="Reset")
     tools = Row([run, reset])
 
-    @on(distance).changed
-    def distance_changed(self, event) -> None:
+    @distance.changed
+    def distance_changed(self, event: Input.Changed) -> None:
         EVENTS.append(("distance", event.value))
 
-    @on(run).clicked
-    def ran(self, event: object) -> None:
+    @run.clicked
+    def ran(self, event: Button.Clicked) -> None:
         EVENTS.append(("ran", event))
 
-    @on(reset).clicked
+    @reset.clicked
     def cleared(self) -> None:
         self.distance.set_value(0)
         EVENTS.append(("reset", self.distance.value()))
 
 
-class HandBuilt(Dialog):
-    def build(self, ctx) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        spin = QDoubleSpinBox(widget)
-        spin.setObjectName("spin")
-        button = QPushButton("Go", widget)
-        button.setObjectName("go")
-        layout.addWidget(spin)
-        layout.addWidget(button)
-        return widget
+def file_surface(path: Path) -> type[Dialog]:
+    """A surface bound to the designer file the fixture just wrote."""
 
-    @on("spin").changed
-    def spun(self, value: float) -> None:
-        EVENTS.append(("spin", value))
+    class FromFile(HasAcceptCancel, Dialog):
+        tree = UITree(str(path))
+        buttons = "buttons"
 
-    @on("go", "clicked")
-    def go(self) -> None:
-        EVENTS.append(("go", self.ctx.actions.buffer(distance=3)))
-        EVENTS.append(("thread", threading.current_thread() is threading.main_thread()))
+        @tree.double_spin_box("distance").changed
+        def read_distance(self, event: Input.Changed) -> None:
+            EVENTS.append(("file.distance", event.value))
 
+        @tree.button("go").clicked
+        def go(self, event: Button.Clicked) -> None:
+            EVENTS.append(("go", self.ctx.actions.buffer(distance=3)))
+            EVENTS.append(
+                ("thread", threading.current_thread() is threading.main_thread())
+            )
 
-class FromFile(HasAcceptCancel, Dialog):
-    """``ui`` is set by the fixture to the file it writes; no ``build()``."""
+        def on_accept(self) -> None:
+            EVENTS.append(("file.accept", None))
 
-    buttons = "buttons"
-
-    @on("distance", "valueChanged")
-    def distance(self, value: float) -> None:
-        EVENTS.append(("file.distance", value))
-
-    def on_accept(self) -> None:
-        EVENTS.append(("file.accept", None))
+    return FromFile
 
 
 class Watcher(Dialog):
@@ -242,7 +223,7 @@ class WiredPlugin:
     ctx: PluginContext
     jobs: JobService
     tickers: list[Ticker]
-    surfaces = (BufferDialog, Declared, HandBuilt, FromFile, Watcher)
+    surfaces = (BufferDialog, Declared, Watcher)
 
     @action(id="buffer", title="Buffer")
     def buffer(self, distance: float) -> str:
@@ -273,7 +254,8 @@ def host(qgis_app: Any, tmp_path: Path) -> Iterator[tuple[SurfaceHost, WiredPlug
     path = tmp_path / "buffer.ui"
     path.write_text(textwrap.dedent(UI_FILE), encoding="utf-8")
     EVENTS.clear()
-    FromFile.ui = str(path)  # type: ignore[misc]
+    global FILE_SURFACE
+    FILE_SURFACE = file_surface(path)
     scope = ResourceScope()
     context = native_plugin_context(
         scope, NativeContextOptions(settings_prefix="wired")
@@ -377,30 +359,12 @@ def test_a_declared_surface_opens_twice_without_sharing_a_widget(
     _a_declared_surface_opens_phase1(QDoubleSpinBox, QPushButton, one, qgis_app, two)
 
 
-def test_on_over_a_hand_built_qt_tree(
-    host: tuple[SurfaceHost, WiredPlugin], qgis_app: Any
-) -> None:
-    surfaces, _plugin = host
-    surfaces.show(HandBuilt)
-    window = surfaces.dialogs[0].widget
-
-    window.findChild(QDoubleSpinBox, "spin").setValue(1.5)
-    window.findChild(QPushButton, "go").click()
-    assert EVENTS == [("spin", 1.5), ("go", "buffered 3.0"), ("thread", True)]
-
-    spin = window.findChild(QDoubleSpinBox, "spin")
-    window.close()
-    EVENTS.clear()
-    spin.setValue(2.5)
-    assert EVENTS == []
-    pump(qgis_app, 0.05)
-
-
 def test_on_over_a_designer_file_loaded_by_uic(
     host: tuple[SurfaceHost, WiredPlugin], qgis_app: Any
 ) -> None:
     surfaces, _plugin = host
-    surfaces.show(FromFile)
+    assert FILE_SURFACE is not None
+    surfaces.show(FILE_SURFACE)
     window = surfaces.dialogs[0].widget
     spin = window.findChild(QDoubleSpinBox, "distance")
     assert spin is not None

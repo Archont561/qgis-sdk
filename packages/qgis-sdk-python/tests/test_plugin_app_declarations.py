@@ -366,12 +366,10 @@ def test_lifecycle_member_names_cannot_overwrite_owned_declarations() -> None:
 
 def test_unified_describe_handles_app_and_original_action_with_ui_metadata() -> None:
     from qgis_sdk import menu
-    from qgis_sdk.ui import on
 
     app = QgisSdkPlugin(id="survey.plugin", title="Survey")
 
     @menu("Plugins/Survey")
-    @on("button").clicked
     @app.action(id="count", title="Count")
     def count(ctx: PluginContext, value: int) -> int:
         return value
@@ -382,9 +380,9 @@ def test_unified_describe_handles_app_and_original_action_with_ui_metadata() -> 
     assert count.describe() == action_description
     assert action_description.id == "count"
     assert [item.kind for item in action_description.bindings] == ["menu"]
-    assert [item.kind for item in action_description.wires] == ["on"]
+    assert action_description.wires == ()
     assert action_description.to_dict() == expected.actions[0].to_dict()
-    assert [item.kind for item in expected.actions[0].wires] == ["on"]
+    assert expected.actions[0].wires == ()
     assert "ctx" not in action_description.request["properties"]
 
 
@@ -392,12 +390,10 @@ def test_function_introspection_works_for_both_stacking_orders_and_streams() -> 
     from collections.abc import Iterator
 
     from qgis_sdk import menu
-    from qgis_sdk.ui import on
 
     group = QgisSdkPlugin()
 
     @group.action(id="first", title="First")
-    @on("button").clicked
     @menu("Plugins/Survey")
     def first(ctx: PluginContext) -> int:
         return 1
@@ -409,7 +405,7 @@ def test_function_introspection_works_for_both_stacking_orders_and_streams() -> 
     first_description = describe(first)
     assert first.describe() == first_description
     assert [binding.kind for binding in first_description.bindings] == ["menu"]
-    assert [wire.kind for wire in first_description.wires] == ["on"]
+    assert first_description.wires == ()
     stream_description = describe(ticks)
     assert ticks.describe() == stream_description
     assert stream_description.id == "ticks"

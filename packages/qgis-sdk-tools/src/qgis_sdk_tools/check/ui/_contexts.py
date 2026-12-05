@@ -6,14 +6,17 @@ UI snapshots agents read and the tests that drive a window find widgets by
 ``objectName`` (decision-51), so an unnamed input is invisible to both. The
 catalogue's components name their widgets (``form/<field>``,
 ``buttons/<name>``); hand placed widgets must say their name themselves.
-``UI002``: a surface points at a Designer file (``ui = "x.ui"``) and an
-``@on(name)`` names a widget the file does not declare, or the file is not
-there - the host would refuse the surface when it opens.
+``UI002``: a surface points at a Designer file (``tree = UITree("x.ui")``,
+or the legacy ``ui = "x.ui"``) and a binding decorator
+(``@tree.<kind>("<id>")``, or the legacy ``@on(name)``) names a widget the
+file does not declare, or the file is not there - the host would refuse the
+surface when it opens.
 ``UI003``: an ``@action`` that takes inputs is bound to the toolbar, a menu or
 a shortcut, and no surface collects those inputs - the host refuses the
 trigger by name rather than inventing a dialog, so ``check`` says so first.
-``UI005``: the declarative form read statically - ``@on(attribute)`` names a
-class attribute that is a string or a number rather than a component, or a
+``UI005``: the declarative form read statically - a binding decorator
+(``@attribute.<signal>``, or the legacy ``@on(attribute)``) names a class
+attribute that is a string or a number rather than a component, or a
 name the class never binds, and a ``Custom`` declared on the class holds a
 widget built when the class is defined (``Custom(widget=QLabel(...))``),
 which cannot be copied for each window; the host refuses both when the
@@ -144,7 +147,7 @@ class DeclaredSite:
 
 @dataclass(frozen=True, slots=True)
 class UiScope:
-    """The Designer-file facts one UI002 pass resolves ``@on`` against."""
+    """The Designer-file facts one UI002 pass resolves bindings against."""
 
     node: ast.ClassDef
     ui: str
@@ -152,6 +155,7 @@ class UiScope:
     declared: tuple[str, ...]
     path: Path
     error: Diagnostic | None
+    trees: tuple[str, ...] = ()
 
 
 MISSING = object()
@@ -175,7 +179,8 @@ def _surface_diagnostics(
     node: ast.ClassDef, context: CheckContext
 ) -> Iterator[Diagnostic]:
     """Yield the three checks a Dialog/Dock class owns."""
-    from ._functions import check_surface_widgets, check_ui_names
+    from ._declared import check_ui_names
+    from ._functions import check_surface_widgets
 
     yield from check_surface_widgets(node, context)
     if context.directory is not None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from qgis_sdk.models import QgisSdkUiError
@@ -256,75 +257,63 @@ def _read_ui_names(file: Path) -> tuple[tuple[str, ...], str | None]:
         return (), reason
 
 
-def _ui_file_error(
-    node: ast.ClassDef, ui: str, file: Path, path: Path, reason: str
-) -> Diagnostic:
-    shown = file if Path(ui).is_absolute() else path.parent / ui
+@dataclass(frozen=True, slots=True)
+class _UiFile:
+    """Where one class points at a Designer file, and how to say it."""
+
+    node: ast.ClassDef
+    ui: str
+    file: Path
+    path: Path
+    tree_attr: str | None = None
+
+    @property
+    def label(self) -> str:
+        if self.tree_attr is not None:
+            return f"{self.tree_attr} = UITree({self.ui!r})"
+        return f"{self.node.name}.ui = {self.ui!r}"
+
+
+def _ui_file_error(site: _UiFile, reason: str) -> Diagnostic:
+    shown = site.file if Path(site.ui).is_absolute() else site.path.parent / site.ui
     return Diagnostic(
         rule="UI002",
-        path=path,
-        line=node.lineno,
-        column=node.col_offset + 1,
-        message=f"{node.name}.ui = {ui!r}: {shown.as_posix()} {reason}",
+        path=site.path,
+        line=site.node.lineno,
+        column=site.node.col_offset + 1,
+        message=f"{site.label}: {shown.as_posix()} {reason}",
         remediation=(
-            f"Save the Designer form next to {path.name} as {ui}, or point "
-            "`ui` at the file; the host loads it before wiring @on."
+            f"Save the Designer form next to {site.path.name} as {site.ui}, or "
+            f"point {site.label.split(' = ')[0]} at the file; the host loads "
+            "it before wiring bindings."
         ),
     )
 
 
-def _ui_scope(node: ast.ClassDef, context: CheckContext) -> UiScope | None:
-    from ._declared import class_constant
+def ui_scope(node: ast.ClassDef, context: CheckContext) -> UiScope | None:
+    from ._declared import class_constant, tree_file
 
     """Read the Designer file once, or record why it cannot be read."""
-    ui = class_constant(node, "ui")
+    tree = tree_file(node)
+    trees: tuple[str, ...] = tree[1] if tree is not None else ()
+    ui = tree[0] if tree is not None else class_constant(node, "ui")
     if not isinstance(ui, str) or not ui:
         return None
+    return _read_ui_scope(node, ui, trees, context)
+
+
+def _read_ui_scope(
+    node: ast.ClassDef, ui: str, trees: tuple[str, ...], context: CheckContext
+) -> UiScope:
     file = context.directory / ui  # type: ignore[operator]
     declared, reason = _read_ui_names(file)
     if reason is not None:
-        error = _ui_file_error(node, ui, file, context.path, reason)
-        return UiScope(node, ui, "", (), context.path, error)
+        site = _UiFile(node, ui, file, context.path, trees[0] if trees else None)
+        return UiScope(
+            node, ui, "", (), context.path, _ui_file_error(site, reason), trees
+        )
     known = ", ".join(declared) or "none"
-    return UiScope(node, ui, known, declared, context.path, None)
-
-
-def _ui_name_diagnostic(decorator: ast.expr, name: str, scope: UiScope) -> Diagnostic:
-    return Diagnostic(
-        rule="UI002",
-        path=scope.path,
-        line=decorator.lineno,
-        column=decorator.col_offset + 1,
-        message=(
-            f"@on({name!r}) in {scope.node.name}: {scope.ui} declares no "
-            f"widget named {name!r}"
-        ),
-        remediation=(
-            f"Use one of the objectNames the file declares ({scope.known}) or "
-            "name the widget in Qt Designer; wiring fails when the "
-            "surface opens otherwise."
-        ),
-    )
-
-
-def check_ui_names(node: ast.ClassDef, context: CheckContext) -> Iterator[Diagnostic]:
-    from ._declared import literal_name
-
-    """Yield UI002 when ``@on`` names no widget in the Designer file."""
-    scope = _ui_scope(node, context)
-    if scope is None:
-        return
-    if scope.error is not None:
-        yield scope.error
-        return
-    for method in node.body:
-        if not isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
-        for decorator in method.decorator_list:
-            name = literal_name(context.names.on_target(decorator), context.names)
-            if name is None or name in scope.declared:
-                continue
-            yield _ui_name_diagnostic(decorator, name, scope)
+    return UiScope(node, ui, known, declared, context.path, None, trees)
 
 
 def bound_attributes(node: ast.ClassDef) -> dict[str, ast.expr | None]:
