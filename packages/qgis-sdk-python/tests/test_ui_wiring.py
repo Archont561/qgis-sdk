@@ -23,6 +23,7 @@ from qgis_sdk.core import (
     UiContext,
     WorkerContext,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.declarations._plugin import action, plugin, stream
 from qgis_sdk.jobs import JobHandle, JobService, JobStatus, job
 from qgis_sdk.models import QgisSdkUiError
@@ -39,6 +40,7 @@ from qgis_sdk.ui import (
     Column,
     Dialog,
     HasAcceptCancel,
+    Input,
     JobProgress,
     Number,
     RunsJobs,
@@ -212,10 +214,15 @@ class Tick:
     value: int
 
 
+class SumInput(Schema):
+    a: int
+    b: int
+
+
 @job(id="slow_sum", title="Slow sum")
-def slow_sum(ctx: WorkerContext, a: int, b: int) -> int:
+def slow_sum(ctx: WorkerContext, input: SumInput) -> int:
     ctx.progress.report(0.5)
-    return a + b
+    return input.a + input.b
 
 
 class Ticker:
@@ -317,12 +324,12 @@ class BufferDialog(Dialog):
         )
 
     @on("distance").changed
-    def distance_changed(self, value: float) -> None:
-        self.seen.append(("distance", value))
+    def distance_changed(self, event: Input.Changed) -> None:
+        self.seen.append(("distance", event.value))
 
     @on("note").edited
-    def note_edited(self, value: str) -> None:
-        self.seen.append(("note", value))
+    def note_edited(self, event: Input.Changed) -> None:
+        self.seen.append(("note", event.value))
 
     @on("go", "clicked")
     def go(self) -> None:
@@ -365,7 +372,7 @@ def test_the_methods_are_plain_methods_a_test_calls_directly(ctx: UiContext) -> 
     dialog.ctx = ctx
     dialog.seen = []
 
-    dialog.distance_changed(7.5)
+    dialog.distance_changed(Input.Changed(name="distance", value=7.5))
     dialog.go()
     assert dialog.seen == [("distance", 7.5), ("go", "buffered 2.0")]
     assert [
@@ -587,6 +594,7 @@ def test_on_wires_to_the_fake_tree_of_a_designer_file(
 
         @on("distance").changed
         def distance(self, value: float) -> None:
+            # A Designer tree's widgets are plain widgets: raw values, not payloads.
             self.seen.append(("distance", value))
 
         @on("go").clicked

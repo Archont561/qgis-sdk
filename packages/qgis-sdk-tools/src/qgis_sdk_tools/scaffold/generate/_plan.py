@@ -303,8 +303,8 @@ over `ctx.log`. The default `build()` stacks them, `initial` seeds the
 inputs by name, and every opening gets its own copies, so no Qt is imported
 anywhere in the package. A `build()` returning any QWidget is the escape
 hatch when the catalogue lacks a widget (plain PyQt, imported inside the
-method; `Form.for_action(self.ctx, "ping")` builds the inputs from the
-action's declaration there too); see the `simple` example's `surfaces.py`
+method; `Form.from_schema(self.ctx.actions.describe(\"ping\"))` builds the
+inputs from the action's declaration there too); see the `simple` example's `surfaces.py`
 for both forms and its `ResultsDock` for a `Dock` of containers, a
 `ResultTable` and a `LogView`. `@menu("Plugins/...")` and `@toolbar` stack
 on the no-input `open_ping` action, which puts it in the Plugins menu and
@@ -319,7 +319,8 @@ on the toolbar and calls `self.ctx.ui.show(PingDialog, initial=...)`;
 def ui_readme_part2(plugin) -> str:
     """Part 2 of the generated ui_readme documentation."""
     return f"""same way. Inside the dialog `self.ctx` is a `UiContext`:
-`self.form.submit()` dispatches the plugin's own action with validation,
+`self.ctx.actions.ping(**self.form.values())` calls the plugin's own
+action with validation,
 `self.ctx.view.request_close()` closes the window. `qgis-sdk check` reads
 the surfaces: every interactive widget a `build()` constructs needs
 `setObjectName` (`UI001`; the catalogue's components name theirs), an `@on`

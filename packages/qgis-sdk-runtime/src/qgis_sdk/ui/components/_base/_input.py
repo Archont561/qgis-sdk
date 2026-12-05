@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from qgis_sdk.models import FileRef
@@ -10,6 +10,7 @@ from qgis_sdk.ui.form_fields import FieldSpec, coerce_value, label_for
 
 from ._component import Component
 from ._option import Listener
+from ._signal import Signal
 
 __all__ = ["Input"]
 
@@ -39,19 +40,10 @@ class _InputMixin1:
         coerced = self._accept(coerced)
         self._commit(coerced)
 
-    def changed(self, listener: Listener) -> Callable[[], None]:
-        """Call ``listener(value)`` after each change; returns the unsubscribe.
-
-        Args:
-            listener: What each change is handed to.
-        """
-        self._listeners.append(listener)
-
-        def unsubscribe() -> None:
-            if listener in self._listeners:
-                self._listeners.remove(listener)
-
-        return unsubscribe
+    @property
+    def changed(self) -> Signal[Any]:
+        """The change signal: handlers attach here, each change carries ``Changed``."""
+        return Signal(self, "changed", type(self).Changed)
 
     def refresh(self) -> None:
         """Re-read what the component lists; a value no longer listed becomes ``None``."""
@@ -112,8 +104,9 @@ class _InputMixin1:
         if value == self._value and type(value) is type(self._value):
             return
         self._value = value
+        payload = type(self).Changed(name=self.name, value=value)
         for listener in tuple(self._listeners):
-            listener(value)
+            listener(payload)
 
 
 class _InputMixin2:
@@ -145,6 +138,17 @@ class Input(_InputMixin1, _InputMixin2, Component):
 
     prefix = "form"
     kind: ClassVar[str]
+
+    @dataclass(frozen=True)
+    class Changed:
+        """What a change hands its handlers: the input's name and its value.
+
+        The payload stays local to the signal; it never crosses the event
+        bus (decision-87: the bus carries only ``@event`` classes).
+        """
+
+        name: str
+        value: Any
 
     def __init__(
         self,

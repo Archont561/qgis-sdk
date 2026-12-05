@@ -15,23 +15,34 @@ from dataclasses import dataclass
 from typing import Annotated, Literal
 
 import pytest
-from qgis_sdk._published import REQUIRED, published
 from qgis_sdk.core import ResourceScope, WorkerContext
-from qgis_sdk.declarations import QgisSdkDeclarationError, describe
+from qgis_sdk.declarations import QgisSdkDeclarationError, Schema, describe
 from qgis_sdk.jobs import JobService, JobStatus, describe_job, job
 from qgis_sdk.models import QgisSdkJobRejectedError
 from qgis_sdk.testing import FakeWorkers
 
 
-@dataclass(frozen=True)
-class SumResult:
+class SumResult(Schema):
     total: int
 
 
+class SumInput(Schema):
+    a: int
+    b: int = 0
+
+
+class LayerInput(Schema):
+    layer_id: str
+
+
+class Empty(Schema):
+    pass
+
+
 @job(id="fn.sum", title="Sum two numbers")
-def sum_numbers(ctx: WorkerContext, a: int, b: int = 0) -> SumResult:
+def sum_numbers(ctx: WorkerContext, input: SumInput) -> SumResult:
     ctx.progress.report(0.5)
-    return SumResult(total=a + b)
+    return SumResult(total=input.a + input.b)
 
 
 @pytest.fixture
@@ -102,13 +113,13 @@ def test_the_decorator_leaves_the_function_callable_as_written() -> None:
             self.progress = FakeProgress()
 
     fake = FakeContext()
-    assert sum_numbers(fake, 2, b=3) == SumResult(total=5)  # type: ignore[arg-type]
+    assert sum_numbers(fake, SumInput(a=2, b=3)) == SumResult(total=5)  # type: ignore[arg-type]
     assert fake.progress.reported == [0.5]
 
 
 def test_a_bare_decorator_derives_the_id_and_title_from_the_function() -> None:
     @job
-    def count_features(ctx: WorkerContext, layer_id: str) -> int:
+    def count_features(ctx: WorkerContext, input: LayerInput) -> int:
         return 0
 
     description = describe_job(count_features)
@@ -147,8 +158,8 @@ def _untyped_context(ctx, a: int) -> int:  # type: ignore[no-untyped-def]
     return a
 
 
-def _no_result(ctx: WorkerContext, a: int):  # type: ignore[no-untyped-def]
-    return a
+def _no_result(ctx: WorkerContext, input: LayerInput):  # type: ignore[no-untyped-def]
+    return 0
 
 
 def _untyped_input(ctx: WorkerContext, a) -> int:  # type: ignore[no-untyped-def]
@@ -170,7 +181,7 @@ def _generator(ctx: WorkerContext, a: int):  # type: ignore[no-untyped-def]
         (_context_second, "first parameter must be the WorkerContext"),
         (_untyped_context, "first parameter must be the WorkerContext"),
         (_no_result, "must declare its result"),
-        (_untyped_input, "inputs.a"),
+        (_untyped_input, "Schema"),
         (_variadic, "variadic and positional-only inputs are unsupported"),
         (_generator, "not a generator"),
     ],
@@ -271,20 +282,17 @@ class Window:
     upper: int
 
 
-_CC_SPECS_typed_1 = (
-    ("ctx", WorkerContext, REQUIRED, "positional"),
-    ("window", Window, REQUIRED, "positional"),
-    ("mode", Literal["fast", "exact"], REQUIRED, "positional"),
-    ("label", str | None, None, "positional"),
-    ("weights", list[float] | None, None, "positional"),
-    ("unit", Annotated[str, "metres"], "m", "positional"),
-)
+class TypedInput(Schema):
+    window: Window
+    mode: Literal["fast", "exact"]
+    label: str | None = None
+    weights: list[float] | None = None
+    unit: Annotated[str, "metres"] = "m"
 
 
 @job(id="fn.typed", title="Typed inputs")
-@published(_CC_SPECS_typed_1, returns=str)
-def typed(_published_values):
-    return f"{_published_values.window.lower}-{_published_values.window.upper} {_published_values.mode} {_published_values.label} {_published_values.weights} {_published_values.unit}"
+def typed(ctx: WorkerContext, input: TypedInput) -> str:
+    return f"{input.window.lower}-{input.window.upper} {input.mode} {input.label} {input.weights} {input.unit}"
 
 
 def test_the_argument_check_understands_the_annotations_actions_use(
@@ -339,7 +347,7 @@ def test_a_result_of_the_wrong_type_still_fails_the_job(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
     @job(id="fn.liar", title="Liar")
-    def liar(ctx: WorkerContext) -> SumResult:
+    def liar(ctx: WorkerContext, input: Empty) -> SumResult:
         return "three"  # type: ignore[return-value]
 
     handle = jobs.bind(liar).delay()

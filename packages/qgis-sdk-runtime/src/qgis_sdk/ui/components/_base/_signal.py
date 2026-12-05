@@ -1,0 +1,129 @@
+"""A component's default signal: payload-typed, attached through the decorator."""
+
+from __future__ import annotations
+
+import inspect
+from collections.abc import Callable
+from typing import Any, Generic, TypeVar
+
+from qgis_sdk.declarations import WIRES_ATTRIBUTE
+
+__all__ = ["Signal"]
+
+_PayloadT = TypeVar("_PayloadT")
+
+
+class Signal(Generic[_PayloadT]):
+    """One named signal a component emits natively, carrying a typed payload.
+
+    ``component.clicked`` / ``component.changed`` hand back the signal; the
+    decorator form attaches a handler:
+
+    - a handler whose first parameter is ``self`` is a class-var binding:
+      the wire is marked and the surface's wire pass connects each opened
+      copy (decision-87, the element decorator's declared root);
+    - any other handler subscribes to this instance immediately, which is
+      the runtime-handle root (``btn = ...; @btn.clicked``).
+
+    ``subscribe`` is the plain form: it returns the unsubscribe.
+
+    Args:
+        owner: The component the signal belongs to.
+        name: The signal's name (``clicked``, ``changed``...).
+        payload_type: The class each listener is handed.
+    """
+
+    def __init__(self, owner: Any, name: str, payload_type: type[_PayloadT]) -> None:
+        self._owner = owner
+        self.name = name
+        self.payload_type = payload_type
+
+    def __call__(self, handler: Callable[..., Any]) -> Callable[..., Any]:
+        """Attach ``handler``; a method shape marks, a plain one subscribes.
+
+        Args:
+            handler: The function to attach: a method shape (``self`` first)
+                marks the declared wire and is returned; a plain function is
+                subscribed here and the ``unsubscribe`` is returned, the
+                contract ``.changed``/``.clicked`` always had.
+
+        Returns:
+            The handler when marking, the unsubscribe when subscribing.
+        """
+        if _takes_self(handler):
+            self._mark(handler)
+            return handler
+        return self.subscribe(handler)
+
+    def subscribe(self, handler: Callable[..., Any]) -> Callable[[], None]:
+        """Subscribe ``handler`` to this instance; returns the unsubscribe.
+
+        A handler that takes the payload receives it; one that takes no
+        arguments is called without it.
+
+        Args:
+            handler: What each emission is handed to.
+        """
+        listener = _with_payload(handler)
+        listeners = self._owner._listeners
+        listeners.append(listener)
+
+        def unsubscribe() -> None:
+            if listener in listeners:
+                listeners.remove(listener)
+
+        return unsubscribe
+
+    def _mark(self, handler: Callable[..., Any]) -> None:
+        """Record the declared wire on ``handler`` for the surface's wire pass."""
+        from qgis_sdk.declarations import attach_describe
+        from qgis_sdk.ui.wiring._types import Wire
+
+        attach_describe(handler)
+        wires = list(getattr(handler, WIRES_ATTRIBUTE, ()))
+        wires.append(Wire("on", self._owner, self.name))
+        setattr(handler, WIRES_ATTRIBUTE, tuple(wires))
+
+
+def _takes_self(handler: Callable[..., Any]) -> bool:
+    """Whether ``handler`` is a method shape: its first parameter is ``self``."""
+    try:
+        parameters = list(inspect.signature(handler).parameters.values())
+    except (TypeError, ValueError):
+        return False
+    return bool(parameters) and parameters[0].name == "self"
+
+
+def _with_payload(handler: Callable[..., Any]) -> Callable[[Any], None]:
+    """Wrap ``handler`` so an emission always hands it the payload or nothing.
+
+    A handler that already takes exactly one argument is stored as-is: an
+    object handler (the form's field relay) must stay a deepcopy target so
+    each opened window's copy keeps reporting to its own form.
+    """
+    try:
+        parameters = [
+            parameter
+            for parameter in inspect.signature(handler).parameters.values()
+            if parameter.kind
+            in (parameter.POSITIONAL_ONLY, parameter.POSITIONAL_OR_KEYWORD)
+            or parameter.kind is parameter.VAR_POSITIONAL
+        ]
+    except (TypeError, ValueError):
+        return handler  # type: ignore[return-value]
+    if len(parameters) == 1 and parameters[0].kind in (
+        inspect.Parameter.POSITIONAL_ONLY,
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+    ):
+        return handler  # type: ignore[return-value]
+    if parameters:
+
+        def with_payload(payload: Any) -> Any:
+            return handler(payload)
+
+        return with_payload
+
+    def without_payload(_payload: Any) -> Any:
+        return handler()
+
+    return without_payload

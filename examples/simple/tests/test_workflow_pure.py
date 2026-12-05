@@ -41,7 +41,7 @@ def _the_buffer_dialog_is_facts212(**values):
 
 def _the_buffer_dialog_is_facts21(**values):
     assert (
-        "layer_id, working_crs are required"
+        "action 'buffer': layer_id is required"
         in values["fake_host"].notifications.messages[-1]
     )
     assert values["ctx"].view.close_requests == 0
@@ -60,7 +60,9 @@ def _the_buffer_dialog_is_facts2(**values):
     values["form"].set_values(
         {"layer_id": values["source"].id, "working_crs": WORKING_CRS}
     )
-    values["run"].click()  # @on("run").clicked is wired by build_surface as by the host
+    values[
+        "run"
+    ].click()  # the handler on the button's clicked signal runs as by the host
 
     assert values["fake_host"].notifications.records[-1].level == "success"
     assert values["ctx"].view.close_requests == 1
@@ -303,7 +305,7 @@ def test_choosing_a_directory_needs_the_desktop(fake_host: FakeHost) -> None:
 
 def test_the_buffer_dialog_is_the_buffer_action_as_a_form(fake_host: FakeHost) -> None:
     """``BufferDialog.build()`` returns a ``Column`` of the action's ``Form`` and
-    one button; pressing it submits through ``ctx.actions`` and closes."""
+    one button; the button's handler calls the action and closes."""
     from qgis_sdk.testing import build_surface, fake_ui_context
     from simple.surfaces import BufferDialog
 

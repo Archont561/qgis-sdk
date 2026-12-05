@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import pytest
+from qgis_sdk.declarations import Schema
 
 pytestmark = pytest.mark.qgis
 
@@ -60,9 +61,13 @@ class Reading:
     thread: int
 
 
+class ValueInput(Schema):
+    value: int
+
+
 @job(id="lts.read", title="Read a value")
-def read(ctx: WorkerContext, value: int) -> Reading:
-    return Reading(value, threading.get_ident())
+def read(ctx: WorkerContext, input: ValueInput) -> Reading:
+    return Reading(value=input.value, thread=threading.get_ident())
 
 
 def spin(app, until: Callable[[], bool]) -> None:

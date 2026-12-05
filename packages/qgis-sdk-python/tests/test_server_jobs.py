@@ -17,10 +17,10 @@ the test releases by hand.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
 
 import pytest
 from qgis_sdk.core import ResourceScope, WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import (
     JobHandle,
     JobRegistry,
@@ -77,14 +77,18 @@ def _the_host_ticks_the_phase1(handle, host, second):
     third.close()
 
 
-@dataclass(frozen=True)
-class SumResult:
+class SumResult(Schema):
     total: int
 
 
+class SumInput(Schema):
+    a: int
+    b: int
+
+
 @job(id="demo.sum", title="Sum two numbers")
-def add(ctx: WorkerContext, a: int, b: int) -> SumResult:
-    return SumResult(total=a + b)
+def add(ctx: WorkerContext, input: SumInput) -> SumResult:
+    return SumResult(total=input.a + input.b)
 
 
 # -- what a test drives ------------------------------------------------------------

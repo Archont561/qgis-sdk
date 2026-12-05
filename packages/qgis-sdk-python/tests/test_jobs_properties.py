@@ -26,6 +26,7 @@ from hypothesis import settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 from qgis_sdk.core import ResourceScope, WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import JobHandle, JobService, JobStatus, job
 from qgis_sdk.models import QgisSdkJobCancelledError, QgisSdkScopeClosedError
 from qgis_sdk.testing import FakeWorkers
@@ -36,15 +37,20 @@ class Result:
     value: int
 
 
+class SyncInput(Schema):
+    value: int
+    reenter: bool = False
+
+
 @job(id="prop.sync", title="Sync")
-def sync_echo(ctx: WorkerContext, value: int, reenter: bool = False) -> Result:
+def sync_echo(ctx: WorkerContext, input: SyncInput) -> Result:
     """``reenter`` re-enters the host tick from worker code, which must be refused."""
     ctx.progress.report(0.5)
-    if reenter:
+    if input.reenter:
         NESTED.append(HOST_TICK[0]())
-    if value < 0:
+    if input.value < 0:
         raise ValueError("negative")
-    return Result(value)
+    return Result(value=input.value)
 
 
 NESTED: list[int] = []

@@ -68,8 +68,10 @@ async def _cc_run_attempt_p2(_s):
         progress=_s.attempt.progress,
         cancel=_s.attempt.request_cancel,
     )
+    _s.input_type = _s.attempt.description.input_type
     _s.handoff = _s.workers.offload(
-        lambda: _s.function(_s.context, **_s.arguments), item=_s.item
+        lambda: _s.function(_s.context, _s.input_type(**_s.arguments)),
+        item=_s.item,
     )
     _s.outcome = await _s.handoff
     _s.description = _s.attempt.description

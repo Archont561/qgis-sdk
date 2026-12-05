@@ -17,6 +17,7 @@ from qgis_sdk.models import QgisSdkUiError
 from qgis_sdk.testing import RecordingLog, build_surface, fake_ui_context
 from qgis_sdk.ui import (
     AcceptCancel,
+    Button,
     Column,
     Dialog,
     Dock,
@@ -24,7 +25,6 @@ from qgis_sdk.ui import (
     LogView,
     Number,
     Panel,
-    RunButton,
     Text,
     describe_surface,
     is_surface_class,
@@ -60,7 +60,7 @@ class ResultsPanel(Dialog):
             "root",
             [
                 Column("inputs", [Number("distance"), Text("note")]),
-                RunButton("run", "buffer", progress=self.progress),
+                Button("run"),
                 self.progress,
                 LogView("log"),
                 AcceptCancel(),

@@ -122,9 +122,9 @@ def test_the_plugin_lists_the_surface_and_binds_the_opening_action() -> None:
     assert "class PingDialog(Dialog):" in ui_module
     # The declarative form (TASK-108 AC #1): components on the class, a Form
     # over the action, ``@on(component)``; no ``build()`` and no Qt at all.
-    assert 'form = Form([value], action_id="ping")' in ui_module
+    assert "form = Form([value])" in ui_module
     assert "@on(ping).clicked" in ui_module
-    assert "self.form.submit()" in ui_module
+    assert 'self.ctx.actions.ping(value=self.form.values()["value"])' in ui_module
     assert "def build" not in ui_module
     for module in (plugin_module, ui_module):
         assert not any(

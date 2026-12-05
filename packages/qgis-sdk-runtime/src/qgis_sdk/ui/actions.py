@@ -126,7 +126,7 @@ class ViewActions:
     def describe(self, action_id: str) -> ActionDescription:
         """The declared description of ``action_id``: its title and request schema.
 
-        What ``Form.for_action`` builds its inputs from; an unknown id is
+        What a ``Form.from_schema`` builds its inputs from; an unknown id is
         refused naming the ids the plugin has.
 
         Args:

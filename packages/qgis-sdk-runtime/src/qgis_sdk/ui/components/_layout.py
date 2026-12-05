@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from qgis_sdk.models import (
     QgisSdkUiError,
 )
 from qgis_sdk.ui.components._base import Component, split_name_and_children
+from qgis_sdk.ui.components._base._signal import Signal
 
 # -- buttons and containers -------------------------------------------------------------
 
@@ -27,6 +29,16 @@ class Button(Component):
 
     prefix = "buttons"
 
+    @dataclass(frozen=True)
+    class Clicked:
+        """What a press hands its handlers: the button's name.
+
+        The payload stays local to the signal; it never crosses the event
+        bus (decision-87: the bus carries only ``@event`` classes).
+        """
+
+        name: str
+
     def __init__(
         self,
         name: str | None = None,
@@ -36,7 +48,7 @@ class Button(Component):
     ) -> None:
         super().__init__(name, label=label if label is not None else text)
         self._text = text
-        self._listeners: list[Callable[[], None]] = []
+        self._listeners: list[Callable[[Any], None]] = []
 
     @property
     def text(self) -> str:
@@ -51,24 +63,16 @@ class Button(Component):
     def text(self, value: str | None) -> None:
         self._text = value
 
-    def clicked(self, listener: Callable[[], None]) -> Callable[[], None]:
-        """Call ``listener()`` on each press; returns the unsubscribe.
-
-        Args:
-            listener: What each click is handed to.
-        """
-        self._listeners.append(listener)
-
-        def unsubscribe() -> None:
-            if listener in self._listeners:
-                self._listeners.remove(listener)
-
-        return unsubscribe
+    @property
+    def clicked(self) -> Signal[Clicked]:
+        """The press signal: handlers attach here, each press carries ``Clicked``."""
+        return Signal(self, "clicked", type(self).Clicked)
 
     def click(self) -> None:
         """Press the button: the fake's way to drive what the user would."""
+        payload = type(self).Clicked(name=self.name)
         for listener in tuple(self._listeners):
-            listener()
+            listener(payload)
 
     def dispose(self) -> None:
         super().dispose()

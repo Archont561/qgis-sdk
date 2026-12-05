@@ -9,6 +9,7 @@ def test_public_surface_is_the_declarations_and_bindings_api() -> None:
         "PluginDescription",
         "QgisSdkDeclarationError",
         "QgisSdkPlugin",
+        "Schema",
         "StreamDescription",
         "describe",
         "describe_bindings",

@@ -34,11 +34,11 @@ Feature: Flat application registration
     Then it has no include method
 
   Scenario: An event class carries its declaration as a contract
-    Given a plain payload class
+    Given a payload Schema subclass
     When the class is decorated as an event
     Then it carries event metadata with an id derived from its name
 
   Scenario: Events stay contracts and never enter the constructor
-    Given a plain payload class decorated as an event
+    Given a payload Schema subclass decorated as an event
     When an application is constructed with that class in an events list
     Then the construction is refused

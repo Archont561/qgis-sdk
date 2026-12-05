@@ -6,6 +6,7 @@ from .declarations import (
     ActionDescription,
     PluginDescription,
     QgisSdkDeclarationError,
+    Schema,
     StreamDescription,
     describe,
 )
@@ -15,6 +16,7 @@ __all__ = [
     "PluginDescription",
     "QgisSdkDeclarationError",
     "QgisSdkPlugin",
+    "Schema",
     "StreamDescription",
     "describe",
     "describe_bindings",

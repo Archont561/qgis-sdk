@@ -12,6 +12,7 @@ TESTS = "packages/qgis-sdk-python/tests/scripts"
 SMOKES = (
     "test_headless_webengine_smoke_loads_a_page_and_exits_cleanly",
     "test_headless_lifecycle_smoke_starts_and_unloads_a_plugin",
+    "test_offscreen_host_smoke_proves_the_four_ac6_stages",
     "test_headless_qt_scheduler_smoke_adopts_the_seam",
     "test_native_services_smoke_opens_a_layer_and_releases_it",
     "test_real_qgis_desktop_qualifies_the_adapter_lifecycle",
@@ -52,4 +53,4 @@ def test_smoke_tests_are_explicitly_selected_not_in_the_default_suite():
     assert smoke.returncode == 0, smoke.stdout + smoke.stderr
     for name in SMOKES:
         assert name in smoke.stdout
-    assert "7 tests collected" in smoke.stdout or "7/" in smoke.stdout
+    assert "8 tests collected" in smoke.stdout or "8/" in smoke.stdout

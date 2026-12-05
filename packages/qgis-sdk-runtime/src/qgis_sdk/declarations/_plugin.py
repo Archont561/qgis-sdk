@@ -8,6 +8,7 @@ from typing import (
 )
 
 from qgis_sdk.declarations._contract import STREAM_EVENT_KINDS, QgisSdkDeclarationError
+from qgis_sdk.declarations._discover import declare_discovered_stream
 from qgis_sdk.declarations._metadata import (
     Metadata,
     T,
@@ -161,8 +162,108 @@ def _declare_event(target: type[T], id: str | None) -> type[T]:
     """
     if not inspect.isclass(target):
         raise QgisSdkDeclarationError("@event requires a class")
+    from qgis_sdk.declarations._schema import Schema
+
+    if not issubclass(target, Schema):
+        raise QgisSdkDeclarationError(
+            f"@event requires a Schema subclass (decision-87): "
+            f"{target.__name__} carries no field contract"
+        )
     mark_class(target, EVENT_ATTRIBUTE, method_metadata(target, id, None), "@event")
     return target
+
+
+ON_ATTRIBUTE = "__qgis_sdk_on__"
+
+
+def on(event_class: type[T]) -> Callable[[T], T]:
+    """Subscribe the stacked ``@action`` to a declared event class.
+
+    Args:
+        event_class: The ``@event`` class to subscribe to.
+
+    Returns:
+        The decorator that appends the subscription.
+
+    Raises:
+        QgisSdkDeclarationError: The named class is not an ``@event``
+            declaration, so there is no contract to subscribe to.
+    """
+    if not inspect.isclass(event_class) or not hasattr(event_class, EVENT_ATTRIBUTE):
+        name = getattr(event_class, "__name__", repr(event_class))
+        raise QgisSdkDeclarationError(
+            f"@on subscribes to an @event class; {name} is not one"
+        )
+
+    def decorate(target: T) -> T:
+        if not inspect.isfunction(target):
+            raise QgisSdkDeclarationError("@on stacks on an @action function")
+        subscriptions = vars(target).get(ON_ATTRIBUTE, ())
+        vars(target)[ON_ATTRIBUTE] = subscriptions + (event_class,)
+        return target
+
+    return decorate
+
+
+def event_parameter(function: Any) -> str | None:
+    """The name of the action's ``@event``-annotated parameter, if any.
+
+    Args:
+        function: The action function whose signature is read.
+
+    Returns:
+        The parameter's name, or None when the action runs bare.
+    """
+    from qgis_sdk.declarations._schemas import resolve_hints
+
+    try:
+        hints = resolve_hints(function, getattr(function, "__name__", "action"))
+    except QgisSdkDeclarationError:
+        return None
+    event_params = [
+        name
+        for name, annotation in hints.items()
+        if name != "return"
+        and inspect.isclass(annotation)
+        and hasattr(annotation, EVENT_ATTRIBUTE)
+    ]
+    if not event_params:
+        return None
+    if len(event_params) > 1:
+        raise QgisSdkDeclarationError(
+            f"{getattr(function, '__name__', 'action')}: at most one @event "
+            f"payload parameter, found {', '.join(sorted(event_params))}"
+        )
+    return event_params[0]
+
+
+def validate_event_subscriptions(function: Any, path: str) -> None:
+    """Check every ``@on`` subscription against the event parameter.
+
+    Args:
+        function: The declared action carrying subscriptions and hints.
+        path: The action id, used in the refusal.
+
+    Raises:
+        QgisSdkDeclarationError: A subscription names a class that the
+            event parameter's annotation does not accept.
+    """
+    subscriptions = vars(function).get(ON_ATTRIBUTE, ())
+    if not subscriptions:
+        return
+    event_parameter_name = event_parameter(function)
+    if event_parameter_name is None:
+        return  # bare: runs with no arguments, so any subscription fits
+    from qgis_sdk.declarations._schemas import resolve_hints
+
+    hints = resolve_hints(function, path)
+    expected = hints.get(event_parameter_name)
+    for subscribed in subscriptions:
+        if not issubclass(subscribed, expected):
+            raise QgisSdkDeclarationError(
+                f"{path}: @on({subscribed.__name__}) does not match the "
+                f"event parameter annotated {expected.__name__}"
+            )
 
 
 BINDINGS_ATTRIBUTE = "__qgis_sdk_bindings__"
@@ -244,6 +345,8 @@ def action(
         declared = method_metadata(method, id, title)
         _require_undeclared(method, declared.id, "@action")
         attach_describe(method)
+        if declare_discovered_stream(method, declared):
+            return method
         method.__qgis_sdk_action__ = declared
         return method
 

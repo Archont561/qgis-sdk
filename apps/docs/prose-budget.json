@@ -134,7 +134,7 @@
 			"reason": "How-to over the 700 budget; trim to a single task is scheduled. The allowance may only fall."
 		},
 		"python/desktop-bindings-and-native-surfaces.mdx": {
-			"words": 2807,
+			"words": 2805,
 			"reason": "Answers four needs at once (tutorial, how-to, reference, explanation); catalogue converted to TypeTable (TASK-170 AC 5/7). The split into single-kind pages is scheduled. The allowance may only fall."
 		},
 		"python/desktop-host-host-and-the-project-manifest.mdx": {
@@ -149,7 +149,7 @@
 			"reason": "How-to over the 700 budget; trim to a single task is scheduled. The allowance may only fall."
 		},
 		"python/forms-an-actions-inputs-as-a-window.mdx": {
-			"words": 517
+			"words": 515
 		},
 		"python/from-the-qgis-python-console.mdx": {
 			"words": 610
@@ -205,7 +205,7 @@
 			"reason": "Migration record for 0.6.0, a shipped release. A historical archive, not maintained prose; the allowance is the ratchet floor."
 		},
 		"python/migration/v0-7.mdx": {
-			"words": 1314,
+			"words": 1309,
 			"reason": "Migration record for 0.7.0, a shipped release. A historical archive, not maintained prose; the allowance is the ratchet floor."
 		},
 		"python/migration/v0-8.mdx": {
@@ -234,7 +234,7 @@
 			"words": 279
 		},
 		"python/project-scaffold.mdx": {
-			"words": 1042
+			"words": 1040
 		},
 		"python/providers-algorithms-in-the-qgis-processing-toolbox.mdx": {
 			"words": 464
@@ -253,7 +253,7 @@
 			"words": 495
 		},
 		"python/scoped-jobs.mdx": {
-			"words": 2092,
+			"words": 2087,
 			"reason": "How-to over the 700 budget; question headings converted to Accordions (TASK-170 AC 5). The allowance may only fall."
 		},
 		"python/scoped-plugin-runtime.mdx": {

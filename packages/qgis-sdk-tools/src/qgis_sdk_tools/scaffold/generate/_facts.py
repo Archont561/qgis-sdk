@@ -113,14 +113,14 @@ class PingDialog(Dialog):
     title = "{title}: ping"
 
     value = Number(integer=True, required=True)  # objectName form/value
-    form = Form([value], action_id="ping")  # submits through ctx.actions
+    form = Form([value])  # a value collector: the form dispatches nothing
     ping = Button(text="Ping")  # objectName buttons/ping
     answers = LogView(label="Answers")  # shows ctx.log as it arrives
 
     @on(ping).clicked  # connected after build(); gone with the window
     def pinged(self) -> None:
-        """Call the plugin's own action through the validated, view-scoped path."""
-        answer = self.form.submit()
+        """Read the form and call the plugin's own action from the handler."""
+        answer = self.ctx.actions.ping(value=self.form.values()["value"])
         self.ctx.log.info("pong", value=answer)
 '''
 ALGORITHM_IMPORTS = """from qgis_sdk.algorithms import invoke

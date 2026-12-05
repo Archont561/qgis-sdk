@@ -177,14 +177,14 @@ and carries no promise.
 <!-- stability:begin -->
 | Module | Tier | Public names | Deprecated |
 | :-- | :-- | :-- | :-- |
-| `qgis_sdk` | stable | 10 | 0 |
+| `qgis_sdk` | stable | 11 | 0 |
 | `qgis_sdk.algorithms` | stable | 11 | 0 |
 | `qgis_sdk.app` | stable | 13 | 0 |
 | `qgis_sdk.batch` | stable | 10 | 0 |
 | `qgis_sdk.bindings` | stable | 14 | 0 |
 | `qgis_sdk.console` | stable | 6 | 0 |
 | `qgis_sdk.core` | stable | 24 | 0 |
-| `qgis_sdk.declarations` | stable | 52 | 0 |
+| `qgis_sdk.declarations` | stable | 59 | 0 |
 | `qgis_sdk.deprecation` | stable | 4 | 0 |
 | `qgis_sdk.environment` | stable | 5 | 0 |
 | `qgis_sdk.exports` | stable | 4 | 0 |
@@ -198,7 +198,7 @@ and carries no promise.
 | `qgis_sdk.server` | stable | 15 | 0 |
 | `qgis_sdk.services` | stable | 47 | 0 |
 | `qgis_sdk.testing` | stable | 40 | 0 |
-| `qgis_sdk.ui` | stable | 60 | 0 |
+| `qgis_sdk.ui` | stable | 59 | 0 |
 <!-- stability:end -->
 
 A name on its way out keeps a window: `@deprecated(since=, removal=, use=)` names
@@ -929,25 +929,30 @@ from qgis_sdk.ui import Button, Column, Dialog, Form
 @menu("Plugins/Demo")
 class BufferDialog(Dialog):
     def build(self):
-        self.form = Form.for_action(self.ctx, "buffer", initial=self.initial)
+        self.form = Form.from_schema(
+            self.ctx.actions.describe("buffer"), initial=self.initial
+        )
+        self.form.attach(self.ctx)
         run = Button("run", "Buffer")
-        run.clicked(self.run)
-        return Column("buffer_dialog", [self.form, run])
 
-    def run(self) -> None:
-        output = self.form.submit()          # coerced, through ctx.actions
-        self.ctx.notifications.success(f"Buffered into {output.name}")
-        self.ctx.view.request_close()
+        @run.clicked
+        def run_buffered(event) -> None:
+            output = self.ctx.actions.buffer(**self.form.values())
+            self.ctx.notifications.success(f"Buffered into {output.name}")
+            self.ctx.view.request_close()
+
+        return Column("buffer_dialog", [self.form, run])
 ```
 
-Three constructors build the same tree. `Form.for_action(ctx, action_id,
-initial=)` reads the action's description from `ctx.actions.describe(...)`,
-builds one input per field, attaches the form to the context and applies
-`initial` (an unknown name is refused). `Form.from_schema(schema |
-ActionDescription, action_id=, initial=)` does the same from a request schema
-- a page's generated one, say - without a context; attach it yourself.
-`Form(fields=[Text("name", required=True), ...], action_id=)` takes the inputs
-an author placed by hand. The field-to-input rule is `qgis_sdk.ui.input_for`
+Two constructors build the same tree. `Form.from_schema(schema |
+ActionDescription, initial=, field=)` reads one input per field from a
+request schema - an action's, a page's generated one - without a context;
+`form.attach(ctx)` binds it (an unknown `initial` name is refused).
+`Form(fields=[Text("name", required=True), ...])` takes an author's inputs
+by hand. `Form.from_schema(ctx.actions.describe(action_id))` is what
+`Form.for_action` was; a form never runs anything - the button's handler
+calls `ctx.actions` (decision-87). The field-to-input rule is
+`qgis_sdk.ui.input_for`
 over the kept `form_fields`/`schema_fields` rule: text -> `Text`, integer ->
 `Number(integer=True)`, number -> `Number`, metres -> `Distance`, boolean ->
 `Toggle`, layer -> `LayerPicker`, crs -> `CrsPicker`, choice -> `Choice`,
@@ -1155,24 +1160,26 @@ state. `FileInput`, `DirectoryInput` and `Colour` are both markers in
 
 ### Wiring: `@on`, `@subscribe`, `ctx.on`
 
-A surface's methods are connected to its widgets *after* `build()` and
-disconnected when the window goes, by the host under QGIS and by `build_surface`
-under the fake (decision-55 point 2). Nothing is connected by hand: the decorators
-mark the method and add `describe()`, so a test calls it directly.
+A surface's methods connect to its widgets *after* `build()` and disconnect
+when the window goes - by the host under QGIS, by `build_surface` under the
+fake (decision-55 point 2). Nothing connects by hand: the decorators mark the
+method and add `describe()`, so a test calls it directly.
 
 ```python
-from qgis_sdk.ui import Column, Dialog, Distance, LogView, RunButton, StreamEvent, on, subscribe
+from qgis_sdk.ui import Button, Column, Dialog, Distance, LogView, StreamEvent, on, subscribe
 
 
 class Buffer(Dialog):
     def build(self):
-        return Column("buffer", [Distance("distance"), RunButton("run", "buffer"), LogView("log")])
+        run = Button("run", "Buffer")
+        return Column("buffer", [Distance("distance"), run, LogView("log")])
 
-    @on("distance").changed            # the component's listener; the value is the argument
-    def distance_changed(self, metres: float) -> None: ...
+    @on("distance").changed            # Input.Changed(name, value): read .value
+    def distance_changed(self, event) -> None: ...
 
-    @on("run").finished                # what the action returned, or its job handle
-    def ran(self, result) -> None: ...
+    @on("run").clicked                 # Button.Clicked(name)
+    def ran(self, event) -> None:
+        self.ctx.actions.buffer(**self.form.values())
 
     @on("distance", "editingFinished") # any Qt signal of the widget behind the name
     def committed(self) -> None: ...
@@ -1184,76 +1191,80 @@ class Buffer(Dialog):
 **`@on(name).<signal>`** names a component or widget by the `name` it was built
 with (`"distance"`, which is `form/distance` on the Qt side; a bare `objectName`
 of a hand-built or Designer widget also works) and one catalogue listener:
-`changed`, `clicked`, `toggled`, `edited`, `selected`, `accepted`, `cancelled`,
-`finished`. On a component the listener is used, on a plain widget the matching Qt
+`clicked`, `changed`, `toggled`, `edited`, `selected`, `accepted`, `cancelled`.
+On a component the listener is used, on a plain widget the matching Qt
 signal is; an unknown listener name is an `AttributeError` at class creation.
-**`@on(name, "signal")`** connects a Qt signal by its own name, and both pass as
+Catalogue signals carry typed payloads (`Button.Clicked(name)`,
+`Input.Changed(name, value)`; decision-87 point 1): one parameter receives
+the event, none receives nothing. `component.clicked(handler)` subscribes
+and returns its unsubscribe.
+**`@on(name, "signal")`** connects a Qt signal by its own name; both pass as
 many positional arguments as the method declares. A name `build()` did not
 produce, or a widget without that signal, is refused when the surface opens;
 `qgis-sdk check` reports the Designer-file case as `UI002`.
 
-**`@subscribe(stream, **request)`** subscribes the method to one of the
-application's `@app.stream` functions for the view's lifetime, validating the
-request as a page's subscribe does. The method receives a
+**`@subscribe(stream, **request)`** subscribes the method to one of the app's
+`@app.stream` functions for the view's lifetime, validating the request as a
+page's subscribe does. The method receives a
 `StreamEvent(stream, kind, payload, echo, terminal)`: `kind` is the declared kind,
 `"complete"` or `"error"`; `echo` is `True` when this view's own `ctx.actions`
 call caused the event (a pull iterator never echoes), so a panel can ignore what
-it just did. Events arrive on the GUI thread only, a cross-thread push waiting for
-the host's pump (every 50 ms while something is pending). **`ctx.on(stream,
+it just did. Events arrive on the GUI thread only; a cross-thread push waits for the
+host's pump (every 50 ms while pending). **`ctx.on(stream,
 callback, **request)`** is the imperative form and returns the `ViewSubscription`
 (`open`, `pending`, `dispose()`); closing the window closes every subscription and
 asks a `PushSource` to `close()`.
 
-**Hooks.** `on_accept()` is what the Accept button of a `HasAcceptCancel` surface
-runs (returning `False` keeps the window open); `on_close()` runs once the window
-closes, before the view's scope disposes.
+**Hooks.** `on_accept()` runs on accept (`False` keeps the window open);
+`on_close()` runs once the window closes, before the view's scope disposes.
 
 ### The declarative form: components as class attributes
 
-A surface whose tree does not depend on `ctx` can skip `build()` and the names
-altogether: a component assigned to a class attribute takes the attribute's name,
-the default `build()` returns the declared components no other declared component
-contains, and `@on` accepts the component itself.
+A surface whose tree does not depend on `ctx` skips `build()`: a
+class-attribute component takes the attribute's name, the default `build()`
+returns the declared components no other declared component contains, and
+`@on` accepts the component itself.
 
 ```python
-from qgis_sdk.ui import Button, Dock, Group, LogView, ResultTable, Row, RunButton, on
+from qgis_sdk.ui import Button, Dock, Group, LogView, ResultTable, Row
 
 
 class ResultsDock(Dock, area="right"):
-    fixture = RunButton(action_id="open_fixture", text="Open the fixture")   # buttons/fixture
+    fixture = Button("fixture", "Open the fixture")                          # buttons/fixture
     clear = Button(text="Clear")                                             # buttons/clear
     tools = Row([fixture, clear])                                            # tools
     results = ResultTable(columns=[("name", "Layer"), ("crs", "CRS")])       # feedback/results
     log = LogView()                                                          # feedback/log
     log_group = Group([log], label="Log", collapsible=True)                  # log_group
 
-    @on(fixture).finished
-    def opened(self, layer) -> None:
+    @fixture.clicked
+    def opened(self, event) -> None:
+        layer = self.ctx.actions.open_fixture()
         self.results.set_rows([*self.results.rows(), {"name": layer.name, "crs": layer.crs}])
 
-    @on(clear).clicked
-    def cleared(self) -> None:
+    @clear.clicked
+    def cleared(self, event) -> None:
         self.results.set_rows([])
 ```
 
 The class attributes are prototypes: every opening gets its own deep copy before
 `build()`, by the host and `build_surface` alike, so `self.results` is that
-window's table, two docks never share a listener, and
-`RunButton(progress=progress)` points at the instance's own `JobProgress`. Shared
-state belongs on the plugin. A declarative `Custom` needs a factory, since a widget
+window's table and two docks never share a listener. Shared state belongs on
+the plugin. A declarative `Custom` needs a factory; a widget
 instance cannot be copied. Every catalogue class therefore takes keywords
-(`Row([a, b])`, `Group([...], label=)`, `RunButton(action_id=)`,
+(`Row([a, b])`, `Group([...], label=)`,
 `Button(text=)`, `ResultTable(columns=)`, `Custom(widget=)`), the positional
 `Name("name", ...)` forms still work, and an explicit name wins over the
 attribute's; a component without a name refuses to attach or snapshot.
 
-A `Form` takes declared inputs too: `Form([value, note], action_id="ping")` in
+A `Form` takes declared inputs too: `Form([value, note])` in
 the class body keys its fields by name the first time anything asks (`fields`,
 `values()`, `attach`) and refuses two of one name then. `initial` reaches every
 declared `Input` at any depth whose name it holds, and refuses a key no declared
 input carries (`PingDialog has no input 'typo'; it has: ...`); an author's own
-`build()` reads `self.initial` as it pleases. `Form.for_action` still needs `ctx`
-and so a `build()`, while `Form.from_schema(schema)` can be declared.
+`build()` reads `self.initial` as it pleases. A form built from an action's
+description still needs `ctx` to attach, and so a `build()`, while
+`Form.from_schema(schema)` can be declared.
 
 A snapshot node of a declared component carries `"attribute"` - the class
 attribute it came from - next to `"name"`, which is what an agent reading the
@@ -1266,8 +1277,8 @@ check` reads the declarative form as far as the source shows it (`UI005`): an
 never binds, and a `Custom` declared with a widget built at class definition; a
 call it cannot see into (`helper = make_button()`) is left to the host, and a
 module-level `NAME = "..."` constant resolves for `UI002`. Mixing is fine: an
-author's `build()` sees the copies, `BufferDialog` keeps `build()` because
-`Form.for_action` needs `ctx`, and `ResultsDock` and the scaffold's `PingDialog`
+author's `build()` sees the copies, `BufferDialog` keeps `build()` because it
+attaches its form to `ctx`, and `ResultsDock` and the scaffold's `PingDialog`
 are declared.
 
 ### Containers, feedback, buttons and `Custom`
@@ -1281,8 +1292,7 @@ state and a semantic `snapshot()`, mounted as QGIS widgets by the host:
 | `Panel(name, children, scrollable=False)` | children | `QWidget`, or a `QScrollArea` around it |
 | `Group(name, children, label=, collapsible=False)` | children | `QGroupBox` / `QgsCollapsibleGroupBox` |
 | `Tabs(name, children)` | one child per tab, each child's `label` the title; `current()`/`set_current(name)`/`changed` | `QTabWidget` |
-| `Button(name, text)` | `clicked(listener)`, `click()` | `QPushButton`, `buttons/<name>` |
-| `RunButton(name, action_id, values=, progress=)` | runs the action through `ctx.actions` with `values` (a `Form`, a mapping or a callable); `last`, `finished(listener)` | `QPushButton`, `buttons/<name>` |
+| `Button(name, text)` | the `clicked` signal: `Button.Clicked(name)` payloads, `click()`; `subscribe(listener)` | `QPushButton`, `buttons/<name>` |
 | `AcceptCancel(name="dialog_buttons")` | `accepted(listener)`, `cancelled(listener)`, `accept()`, `cancel()` | `QDialogButtonBox`, `buttons/<name>` |
 | `JobProgress(name)` | `bind(handle)` follows a job handle: `status`, `progress`, `message`; the Cancel button cancels it | progress bar + label + button, `feedback/<name>` |
 | `LogView(name, limit=500)` | the plugin's `ctx.log` records as they arrive: `records()`, `lines()`, `clear()` (refused by name without `ctx.log`) | `QPlainTextEdit`, `feedback/<name>` |
@@ -1491,9 +1501,9 @@ same class over a private authority, with `granted` listing its live refs.
 `qgis_sdk.algorithms` is the authoring surface
 [decision-42](../../../backlog/decisions/decision-42%20-%20Declare-algorithms-as-plain-functions-on-providers-the-plugin-owns.md)
 settled on: an algorithm is a plain function declared on a `Provider`, the
-same shape as a `@job`. Its first parameter is the `AlgorithmContext` the
-runtime injects, the remaining parameters are typed keyword inputs, and it
-returns the `VectorLayerInfo` of the layer it produced. Describing one never
+same discipline as a `@job`. Its first parameter is the
+`AlgorithmContext` the runtime injects, the remaining parameters are typed
+keyword inputs, and it returns the `VectorLayerInfo` of the layer it produced. Describing one never
 calls it, and every invocation builds a **fresh** context over a child scope
 that is closed again when the invocation ends:
 
@@ -3225,31 +3235,34 @@ made function-based,
 scoped and
 [decision-65](../../../backlog/decisions/decision-65%20-%20Run-registered-jobs-on-workers-with-owner-scoped-named-submission.md)
 worker-first: a job is a decorated plain function whose first parameter is the
-injected `WorkerContext`, its other keywords typed the way an action's are, and
-submission is `ctx.jobs.<name>.delay(**inputs)` with a handle typed end to end.
+injected `WorkerContext` and whose second is one Schema input, and submission
+is `ctx.jobs.<name>.delay(**fields)` with a handle typed end to end.
 Since 0.9.0 the driving thread submits, validates and delivers but never calls
 your function. `qgis_sdk.jobs` is QGIS-free: the host drives `tick()` from
 whatever event loop it already has.
 
 ```python
-from dataclasses import dataclass
-
 from qgis_sdk import QgisSdkPlugin
 from qgis_sdk.core import PluginContext, WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import JobHandle, job
 
 
-@dataclass(frozen=True)
-class SumResult:
+class SumInput(Schema):
+    left: int
+    right: int = 0
+
+
+class SumResult(Schema):
     total: int
 
 
 @job(id="demo.sum", title="Add two numbers")
-def add(ctx: WorkerContext, left: int, right: int = 0) -> SumResult:
+def add(ctx: WorkerContext, input: SumInput) -> SumResult:
     # The whole body is on a worker: blocking work is already off the GUI
     # thread, and there is nothing to await.
     ctx.progress.report(0.5)
-    return SumResult(left + right)
+    return SumResult(total=input.left + input.right)
 
 
 app = QgisSdkPlugin(id="demo", title="Demo")
@@ -3270,7 +3283,7 @@ def sum_action(ctx: PluginContext, left: int, right: int) -> JobHandle:
 ```
 
 The decorator adds `describe()` but does not wrap `add`, so a unit
-test calls `add(fake_context, left=1, right=2)` directly. A bare `@job`
+test calls `add(fake_context, SumInput(left=1, right=2))` directly. A bare `@job`
 derives its id and title from the function name. A plain `def` is the only
 accepted form: `async def` and a generator are refused at bind time, because a
 worker runs no event loop. GUI work belongs in a subscriber, which runs on the
@@ -3287,11 +3300,11 @@ app.jobs = (add, count_features)                  # names derived from the funct
 
 
 @app.job(id="demo.sum", title="Add two numbers")  # decorator, same registry
-def add(ctx: WorkerContext, left: int, right: int = 0) -> SumResult: ...
+def add(ctx: WorkerContext, input: SumInput) -> SumResult: ...
 
 
 @app.job()          # name, id and title derived from the function
-def count_features(ctx: WorkerContext, layer_id: str) -> int: ...
+def count_features(ctx: WorkerContext, input: LayerInput) -> int: ...
 ```
 
 `@app.job(...)` is the spelling to reach for when the job is written next to
@@ -3386,10 +3399,10 @@ def add(ctx: JobContext, a: int, b: int) -> SumResult:
 handle = ctx.jobs.bind(add).delay(a=1, b=2)
 ```
 
-Move `self.ctx` to the injected `ctx` argument, spread the inputs dataclass
-into keyword parameters (a dataclass is still a fine parameter type when the
-inputs are genuinely one object), and call `delay` with keywords. A class
-handed to `@job` or `bind` is refused with a message that points here.
+Move `self.ctx` to the injected `ctx` argument, wrap the inputs in one
+Schema class and pass it as the second argument, and call `delay` with the
+Schema's fields as keywords. A class handed to `@job` or `bind` is refused
+with a message that points here.
 
 ### Three rules decide everything else
 
@@ -3538,8 +3551,8 @@ async def count(ctx: JobContext, layer_id: str) -> CountResult:
 
 # 0.9
 @job(id="demo.count", title="Count")
-def count(ctx: WorkerContext, layer_id: str) -> CountResult:
-    return CountResult(total=len(feature_ids(layer_id)))
+def count(ctx: WorkerContext, input: LayerInput) -> CountResult:
+    return CountResult(total=len(feature_ids(input.layer_id)))
 ```
 
 The context becomes a `WorkerContext`, which carries `progress` and
@@ -3683,9 +3696,9 @@ is registered while the plugin runs and gone after unload. Combines with
 
 `qgis-sdk new --ui native` adds `<plugin>/ui.py` with `PingDialog`, a `Dialog`
 subclass bound to `Plugins/<Title>` declaratively - a `Number` (`form/value`),
-a `Form([value], action_id="ping")`, a `Button` (`buttons/ping`) and a `LogView`
+a `Form([value])`, a `Button` (`buttons/ping`) and a `LogView`
 over `ctx.log` as class attributes, no `build()`, no Qt import. `@on(ping).clicked`
-submits and logs. `plugin.py` lists it (`surfaces = (PingDialog,)`) and binds a
+calls the ping action. `plugin.py` lists it (`surfaces = (PingDialog,)`) and binds a
 no-input `open_ping` action that calls `ctx.ui.show(PingDialog, initial={"value": 7})`,
 which the default `build()` seeds into `form/value`; a test runs that action
 under `FakeUi`. A `build()` returning any QWidget (plain PyQt, imported inside
@@ -5980,10 +5993,10 @@ removed.** See *Forms: an action's inputs as a window*.
 
   | 0.6 | 0.7 |
   |---|---|
-  | `NativeForms(runtime).fields("buffer")` | `Form.for_action(ctx, "buffer").fields` (components; `form_fields(description)` still gives the `FieldSpec`s) |
-  | `dialog = forms.render("buffer")`; `dialog.widget("layer_id")` | `form = Form.for_action(self.ctx, "buffer")` inside a `Dialog.build()`; `form.field("layer_id").widget` after mount |
+  | `NativeForms(runtime).fields("buffer")` | `Form.from_schema(ctx.actions.describe("buffer")).fields` (components; `form_fields(description)` still gives the `FieldSpec`s) |
+  | `dialog = forms.render("buffer")`; `dialog.widget("layer_id")` | `form = Form.from_schema(self.ctx.actions.describe("buffer"))` attached in a `Dialog.build()`; `form.field("layer_id").widget` after mount |
   | `dialog.values()` | `form.values()` |
-  | `forms.dispatch("buffer", values)` | `form.submit()` (or `self.ctx.actions.buffer(**values)`) |
+  | `forms.dispatch("buffer", values)` | `self.ctx.actions.buffer(**values)` (the form collects; a handler calls) |
   | `forms.run("buffer")` (modal, `None` on cancel) | a `Dialog` subclass returning `Column([form, Button])`, opened by a binding or `ctx.ui.show`; add your own cancel `Button` calling `self.ctx.view.request_close()` |
 
   A form carries the view's authority, so `FileInput`/`DirectoryInput`
@@ -6021,7 +6034,7 @@ without QGIS* above.
 - `qgis_sdk.ui` exports `on`, `subscribe`, `wire_surface`, `wires_of`,
   `StreamEvent`, `ViewStreams`, `ViewSubscription`, `load_ui`, the
   containers `Panel`/`Group`/`Tabs`/`Row` (next to `Column`), the feedback
-  `JobProgress`/`LogView`/`ResultTable`, the buttons `RunButton`/`AcceptCancel`
+  `JobProgress`/`LogView`/`ResultTable`, the button `AcceptCancel`
   (next to `Button`), `Custom`, `ui_snapshot` and the mixins
   `RunsJobs`/`SubscribesStreams`/`HasAcceptCancel`. `Surface` gained the
   `ui` class attribute and the `on_accept()`/`on_close()` hooks; a plain
@@ -6047,8 +6060,8 @@ declarative form* above.
 
 - Every component's `name` is optional and every catalogue class has a
   keyword form; `Component` gained `__set_name__`, `named`, lazy `label`
-  and `object_name`, `Button.text` is a property, `RunButton.progress` is
-  readable. A `Container` checks for clashing child names when built *and*
+  and `object_name`, `Button.text` is a property. A `Container` checks for
+  clashing child names when built *and*
   when attached (declared children get their names after the class body).
 - `Surface.build()`'s default returns the declared tree before refusing;
   `qgis_sdk.ui.declarative` (`declared_components`, `materialise`,

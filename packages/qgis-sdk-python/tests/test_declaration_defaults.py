@@ -17,12 +17,16 @@ from hypothesis import strategies as st
 from qgis_sdk import QgisSdkDeclarationError
 from qgis_sdk.algorithms import describe_algorithm
 from qgis_sdk.core import AlgorithmContext, WorkerContext
-from qgis_sdk.declarations import derive_id, derive_title
+from qgis_sdk.declarations import Schema, derive_id, derive_title
 from qgis_sdk.declarations._describe import describe_plugin
 from qgis_sdk.declarations._plugin import action, plugin, stream
 from qgis_sdk.jobs import describe_job, job
 from qgis_sdk.models import VectorLayerInfo
 from qgis_sdk.providers import Provider
+
+
+class ValueInput(Schema):
+    value: int
 
 
 def suffix(cls: Any) -> str:
@@ -112,8 +116,8 @@ def test_jobs_derive_their_ids_with_a_suffix_and_provider_algorithms_without() -
         raise AssertionError("never run")
 
     @job(title="Sum")
-    def add_numbers(ctx: WorkerContext, value: int) -> int:
-        return value
+    def add_numbers(ctx: WorkerContext, input: ValueInput) -> int:
+        return input.value
 
     smooth = describe_algorithm(smooth_geometries)
     add = describe_job(add_numbers)

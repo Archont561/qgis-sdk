@@ -15,6 +15,7 @@ from qgis_sdk.core import (
     UiServices,
     WorkerContext,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.declarations._describe import describe_plugin
 from qgis_sdk.declarations._plugin import action, plugin
 from qgis_sdk.jobs import JobHandle, JobService, JobStatus, job
@@ -36,9 +37,14 @@ class Total:
     total: int
 
 
+class SumInput(Schema):
+    a: int
+    b: int
+
+
 @job(id="slow_sum", title="Slow sum")
-def slow_sum(ctx: WorkerContext, a: int, b: int) -> Total:
-    return Total(total=a + b)
+def slow_sum(ctx: WorkerContext, input: SumInput) -> Total:
+    return Total(total=input.a + input.b)
 
 
 class BufferDialog(Dialog):

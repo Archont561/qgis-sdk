@@ -24,7 +24,7 @@ import pytest
 def _a_declared_surface_opens_phase1(QDoubleSpinBox, QPushButton, one, qgis_app, two):
     assert EVENTS == [
         ("distance", 4.0),
-        ("ran", "buffered 3.0"),
+        ("ran", Button.Clicked(name="run")),
         ("distance", 0.0),
         ("reset", 0.0),
     ]
@@ -71,6 +71,7 @@ from qgis_sdk.core import (
     ResourceScope,
     WorkerContext,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.declarations._plugin import action, plugin, stream
 from qgis_sdk.jobs import JobHandle, JobService, JobStatus, job
 from qgis_sdk.testing import FakeWorkers
@@ -83,7 +84,6 @@ from qgis_sdk.ui import (
     JobProgress,
     Number,
     Row,
-    RunButton,
     RunsJobs,
     StreamEvent,
     on,
@@ -114,9 +114,14 @@ class Tick:
     value: int
 
 
+class SumInput(Schema):
+    a: int
+    b: int
+
+
 @job(id="slow_sum", title="Slow sum")
-def slow_sum(ctx: WorkerContext, a: int, b: int) -> int:
-    return a + b
+def slow_sum(ctx: WorkerContext, input: SumInput) -> int:
+    return input.a + input.b
 
 
 class Ticker:
@@ -142,19 +147,19 @@ class BufferDialog(RunsJobs, HasAcceptCancel, Dialog):
             "root",
             [
                 Number("distance"),
-                RunButton("run", "buffer", values=lambda: {"distance": 2}),
+                Button("run"),
                 self.progress,
                 AcceptCancel(),
             ],
         )
 
     @on("distance").changed
-    def distance(self, value: float) -> None:
-        EVENTS.append(("distance", value))
+    def distance(self, event) -> None:
+        EVENTS.append(("distance", event.value))
 
-    @on("run").finished
-    def ran(self, result: object) -> None:
-        EVENTS.append(("ran", result))
+    @on("run").clicked
+    def ran(self, event: object) -> None:
+        EVENTS.append(("ran", event))
         EVENTS.append(("thread", threading.current_thread() is threading.main_thread()))
 
     def on_accept(self) -> None:
@@ -166,17 +171,17 @@ class Declared(Dialog):
 
     title = "Declared"
     distance = Number()
-    run = RunButton(action_id="buffer", values=lambda: {"distance": 3}, text="Run")
+    run = Button(text="Run")
     reset = Button(text="Reset")
     tools = Row([run, reset])
 
     @on(distance).changed
-    def distance_changed(self, value: float) -> None:
-        EVENTS.append(("distance", value))
+    def distance_changed(self, event) -> None:
+        EVENTS.append(("distance", event.value))
 
-    @on(run).finished
-    def ran(self, result: object) -> None:
-        EVENTS.append(("ran", result))
+    @on(run).clicked
+    def ran(self, event: object) -> None:
+        EVENTS.append(("ran", event))
 
     @on(reset).clicked
     def cleared(self) -> None:
@@ -312,7 +317,7 @@ def test_on_over_a_catalogue_tree_fires_from_the_widgets_on_the_gui_thread(
     window.findChild(QPushButton, "buttons/run").click()
     assert EVENTS == [
         ("distance", 4.0),
-        ("ran", "buffered 2.0"),
+        ("ran", Button.Clicked(name="run")),
         ("thread", True),
     ]
 

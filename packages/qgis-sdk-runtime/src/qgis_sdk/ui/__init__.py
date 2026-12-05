@@ -11,7 +11,7 @@ tree built either way.
 
 from .actions import ActionCall, ViewActions
 from .behaviours import HasAcceptCancel, RunsJobs, SubscribesStreams
-from .buttons import AcceptCancel, RunButton
+from .buttons import AcceptCancel
 from .components import (
     Button,
     Choice,
@@ -89,7 +89,6 @@ __all__ = [
     "Panel",
     "ResultTable",
     "Row",
-    "RunButton",
     "RunsJobs",
     "StreamEvent",
     "SubscribesStreams",

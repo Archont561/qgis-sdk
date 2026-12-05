@@ -28,7 +28,6 @@ from qgis_sdk.ui import (
     Number,
     ResultTable,
     Row,
-    RunButton,
     Tabs,
     Text,
     on,
@@ -130,25 +129,22 @@ def test_tabs_resolve_their_pages_lazily_too() -> None:
 
 
 def test_every_catalogue_class_builds_without_a_positional_name() -> None:
-    progress = JobProgress()
     table = ResultTable(columns=["id", ("name", "Name")])
     group = Group([table], label="Results", collapsible=True)
-    run = RunButton(action_id="buffer", progress=progress, text="Run")
+    run = Button(text="Run")
     custom = Custom(widget=lambda parent: parent)
     log = LogView(limit=10)
     assert table.columns == ("id", "name")
     assert group.collapsible and group.children() == (table,)
-    assert run.action_id == "buffer" and run.text == "Run"
+    assert run.text == "Run"
     assert custom.factory
     assert log.limit == 10
-    with pytest.raises(QgisSdkUiError, match="needs an action id"):
-        RunButton(text="Run")
     with pytest.raises(QgisSdkUiError, match="needs a widget or a factory"):
         Custom()
     with pytest.raises(QgisSdkUiError, match="name or children"):
         Row([table], [table])  # type: ignore[arg-type]
     # The positional forms are unchanged.
-    assert RunButton("go", "buffer").object_name == "buttons/go"
+    assert Button("go").object_name == "buttons/go"
     assert Group("box", [Text("t")]).name == "box"
     assert ResultTable("rows", ["id"]).columns == ("id",)
 
@@ -160,7 +156,7 @@ class Results(Dock, area="right"):
     """The example's dock, in the declarative form."""
 
     progress = JobProgress()
-    fixture = RunButton(action_id="open_fixture", progress=progress, text="Fixture")
+    fixture = Button("fixture", text="Fixture")
     clear = Button(text="Clear")
     tools = Row([fixture, clear])
     rows = ResultTable(columns=["id", "name"])
@@ -191,7 +187,6 @@ def test_each_instance_gets_its_own_copies_and_the_prototypes_stay_untouched(
 
     assert one.clear is not two.clear and one.clear is not Results.clear
     assert one.tools.children() == (one.fixture, one.clear)  # the tree is re-pointed
-    assert one.fixture.progress is one.progress  # shared references stay shared
     assert one.clear.attached and not Results.clear.attached
 
     one.clear.click()
@@ -338,7 +333,7 @@ def test_the_methods_stay_plain_methods(ctx: UiContext) -> None:
 class Ping(Dialog):
     value = Number(integer=True, required=True)
     note = Text()
-    form = Form([value, note], action_id="ping")
+    form = Form([value, note])
     go = Button(text="Ping")
 
 

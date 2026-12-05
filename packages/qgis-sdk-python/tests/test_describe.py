@@ -19,6 +19,7 @@ from qgis_sdk.declarations import (
     Description,
     PluginDescription,
     QgisSdkDeclarationError,
+    Schema,
     canonical_json,
     declare_class,
     describe,
@@ -35,8 +36,11 @@ class Inputs:
     value: int
 
 
-@dataclass(frozen=True)
-class Result:
+class Result(Schema):
+    value: int
+
+
+class EchoInput(Schema):
     value: int
 
 
@@ -48,8 +52,8 @@ class Plugin:
 
 
 @job(id="describe.job", title="A job")
-def echo_job(ctx: WorkerContext, value: int) -> Result:
-    return Result(value)
+def echo_job(ctx: WorkerContext, input: EchoInput) -> Result:
+    return Result(value=input.value)
 
 
 provider = Provider(id="describe.provider", title="A provider")

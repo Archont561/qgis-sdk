@@ -16,7 +16,6 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 
 import pytest
 
@@ -28,6 +27,7 @@ try:
     from PyQt6.QtCore import QThread, QThreadPool, QTimer
     from qgis_sdk.adapters.qgis.workers import ThreadPoolWorkers
     from qgis_sdk.core import ResourceScope, WorkerContext
+    from qgis_sdk.declarations import Schema
     from qgis_sdk.jobs import JobService, JobStatus, job
     from qgis_sdk.models import QgisSdkJobWaitRefusedError
 except ImportError as error:  # pragma: no cover - depends on the host
@@ -36,22 +36,30 @@ except ImportError as error:  # pragma: no cover - depends on the host
 DEADLINE_SECONDS = 10.0
 
 
-@dataclass(frozen=True)
-class Result:
+class Result(Schema):
     total: int
     thread: int
 
 
+class CountInput(Schema):
+    count: int
+    delay_seconds: float = 0.0
+
+
+class DelayInput(Schema):
+    delay_seconds: float
+
+
 @job(id="native.count", title="Count on a worker")
-def count(ctx: WorkerContext, count: int, delay_seconds: float = 0.0) -> Result:
+def count(ctx: WorkerContext, input: CountInput) -> Result:
     """The whole body is the worker's: it polls the request and reports as it goes."""
     total = 0
-    for step in range(1, count + 1):
+    for step in range(1, input.count + 1):
         if ctx.cancellation.is_cancelled():
             break
-        time.sleep(delay_seconds)
+        time.sleep(input.delay_seconds)
         total += step
-        ctx.progress.report(step / count)
+        ctx.progress.report(step / input.count)
     return Result(total=total, thread=threading.get_ident())
 
 
@@ -182,10 +190,10 @@ def test_a_cancelled_job_still_queued_on_the_pool_acknowledges_without_running(
     ran: list[int] = []
 
     @job(id="native.blocker", title="Hold the pool")
-    def blocker(ctx: WorkerContext, delay_seconds: float) -> Result:
-        time.sleep(delay_seconds)
+    def blocker(ctx: WorkerContext, input: DelayInput) -> Result:
+        time.sleep(input.delay_seconds)
         ran.append(1)
-        return Result(0, threading.get_ident())
+        return Result(total=0, thread=threading.get_ident())
 
     pool.setMaxThreadCount(1)
     holder = jobs.bind(blocker).delay(delay_seconds=0.3)

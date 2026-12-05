@@ -98,7 +98,7 @@ def _cc_fresh_1():
 
 
 def _native_edits_by_the_facts1(seen):
-    assert [type(item).__name__ for item in seen] == [
+    assert [type(item.value).__name__ for item in seen] == [
         "str",
         "int",
         "str",

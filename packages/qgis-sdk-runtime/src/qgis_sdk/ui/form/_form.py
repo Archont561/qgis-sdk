@@ -9,7 +9,6 @@ from qgis_sdk.models import QgisSdkUiError
 from qgis_sdk.ui.components import Component, Input
 
 if TYPE_CHECKING:
-    from qgis_sdk.core.contexts import UiContext
     from qgis_sdk.declarations import ActionDescription
 
 __all__ = ["Form"]
@@ -18,12 +17,13 @@ FormListener = Callable[[str, Any], None]
 
 
 class Form(Component):
-    """Inputs for one action, submitted through ``ctx.actions``.
+    """Inputs for one action: a value collector, never a trigger.
 
-    ``fields`` are :class:`Input` components in display order; ``action_id``
-    is what :meth:`submit` calls (set by :meth:`for_action`, or by hand for
-    a form built from fields). The widget's ``objectName`` is the form's
-    ``name`` (``form`` by default), its fields' ``form/<field>``.
+    ``fields`` are :class:`Input` components in display order. The widget's
+    ``objectName`` is the form's ``name`` (``form`` by default), its fields'
+    ``form/<field>``. A handler reads :meth:`values` and bridges to the bus
+    or calls the programmatic API itself; the form dispatches nothing
+    (decision-87: UI never triggers actions directly).
 
     The fields may be unnamed when the form is built - inputs declared on a
     surface class get their names after the class body ran - so the form
@@ -33,7 +33,6 @@ class Form(Component):
     Args:
         fields: One input per handler parameter.
         name: The form's name in the surface.
-        action_id: The action a submit runs.
         label: The text shown above it, or ``None`` for none.
     """
 
@@ -42,11 +41,9 @@ class Form(Component):
         fields: Sequence[Input],
         *,
         name: str = "form",
-        action_id: str | None = None,
         label: str | None = None,
     ) -> None:
         super().__init__(name, label=label)
-        self.action_id = action_id
         self._inputs: tuple[Input, ...] = tuple(fields)
         for field in self._inputs:
             if not isinstance(field, Input):
@@ -57,7 +54,7 @@ class Form(Component):
                 )
         self._listeners: list[FormListener] = []
         self._unsubscribes = [
-            field.changed(_FieldRelay(self, field)) for field in self._inputs
+            field.changed.subscribe(_FieldRelay(self, field)) for field in self._inputs
         ]
         self._by_name: dict[str, Input] | None = None
         if all(field.named for field in self._inputs):
@@ -69,7 +66,6 @@ class Form(Component):
         schema: Mapping[str, Any] | ActionDescription,
         *,
         name: str = "form",
-        action_id: str | None = None,
         initial: Mapping[str, object] | None = None,
     ) -> Form:
         """Build the inputs a request schema (or an action's description) declares.
@@ -81,36 +77,11 @@ class Form(Component):
         Args:
             schema: The request schema or action description to build from.
             name: The form's name in the surface.
-            action_id: The action a submit runs.
             initial: The values the fields start with.
         """
         from ._construction import from_schema
 
-        return from_schema(cls, schema, name=name, action_id=action_id, initial=initial)
-
-    @classmethod
-    def for_action(
-        cls,
-        ctx: UiContext,
-        action_id: str,
-        *,
-        initial: Mapping[str, object] | None = None,
-        name: str = "form",
-    ) -> Form:
-        """The form for one of the plugin's actions, attached to ``ctx``.
-
-        ``initial`` sets field values first (a name the action lacks is
-        refused), typically the surface's ``self.initial``.
-
-        Args:
-            ctx: The context the form is attached to.
-            action_id: The action to build the form for.
-            initial: The values the fields start with.
-            name: The form's name in the surface.
-        """
-        from ._construction import for_action
-
-        return for_action(cls, ctx, action_id, initial=initial, name=name)
+        return from_schema(cls, schema, name=name, initial=initial)
 
     # -- fields ---------------------------------------------------------------------
 
@@ -177,17 +148,6 @@ class Form(Component):
 
         return changed(self, listener)
 
-    def submit(self) -> Any:
-        """Dispatch ``action_id`` with the current values through ``ctx.actions``.
-
-        An empty required field is refused here by name; the action's own
-        coercion refuses the rest. Optional fields left empty are not sent,
-        so the handler's defaults apply.
-        """
-        from ._values import submit
-
-        return submit(self)
-
     # -- lifecycle ------------------------------------------------------------------
 
     def dispose(self) -> None:
@@ -196,8 +156,6 @@ class Form(Component):
 
     def snapshot(self) -> dict[str, Any]:
         node = super().snapshot()
-        if self.action_id is not None:
-            node["action"] = self.action_id
         node["fields"] = [field.snapshot() for field in self._fields.values()]
         return node
 
@@ -219,5 +177,5 @@ class _FieldRelay:
         self.form = form
         self.field = field
 
-    def __call__(self, value: Any) -> None:
-        self.form._notify(self.field.name, value)
+    def __call__(self, payload: Any) -> None:
+        self.form._notify(payload.name, payload.value)

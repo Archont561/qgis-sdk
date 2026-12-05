@@ -20,6 +20,7 @@ from qgis_sdk.core import (
     ResourceScope,
     WorkerContext,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.declarations._plugin import action, plugin
 from qgis_sdk.jobs import JobService, job
 from qgis_sdk.models import QgisSdkScopeClosedError
@@ -91,9 +92,13 @@ class TestScope:
         )
 
 
+class ValueInput(Schema):
+    value: int
+
+
 @job(id="sum", title="Sum")
-def double(ctx: WorkerContext, value: int) -> int:
-    return value * 2
+def double(ctx: WorkerContext, input: ValueInput) -> int:
+    return input.value * 2
 
 
 class TestJobService:
