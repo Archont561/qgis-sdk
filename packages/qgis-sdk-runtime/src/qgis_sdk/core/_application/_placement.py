@@ -17,6 +17,7 @@ from qgis_sdk.declarations import (
     ToolbarPlacement,
     bindings_of,
 )
+from qgis_sdk.declarations._plugin import event_parameter
 
 
 def resolve_placed_actions(entries: Any) -> tuple[QgisSdkAction, ...]:
@@ -64,6 +65,38 @@ def _placed_entry(id: str, title: str, function: Any) -> QgisSdkAction | None:
         toolbars=tuple(toolbars),
         shortcuts=tuple(shortcuts),
     )
+
+
+def refuse_required_event_with_placement(entries: Any) -> None:
+    """Refuse a placed action whose event parameter has no default.
+
+    A placement click dispatches the action's payload-less trigger, so the
+    parameter arrives as ``None``: an action with placement declares its
+    event parameter optional (``event: T | None = None``), while an action
+    without placement keeps it required (decision-87).
+
+    Args:
+        entries: The application's ``(id, title, function, events)`` entries.
+
+    Raises:
+        QgisSdkDeclarationError: A listed action carries placement and a
+            required event parameter.
+    """
+    for id, _title, function, events in entries:
+        if events is not None:  # a stream: no placement, no trigger rule
+            continue
+        if not bindings_of(function):
+            continue
+        name = event_parameter(function)
+        if name is None:
+            continue  # bare: there is no event parameter to make optional
+        parameter = inspect.signature(function).parameters.get(name)
+        if parameter is None or parameter.default is inspect.Parameter.empty:
+            raise QgisSdkDeclarationError(
+                f"{id}: with placement the event parameter must be optional "
+                "(event: T | None = None); a placement click carries no "
+                "payload (decision-87)"
+            )
 
 
 def refuse_stray_placement(module_name: str | None, entries: Any) -> None:

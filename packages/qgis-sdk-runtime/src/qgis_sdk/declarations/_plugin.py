@@ -18,6 +18,9 @@ from qgis_sdk.declarations._metadata import (
     method_metadata,
     validate_given,
 )
+from qgis_sdk.declarations._triggers import (
+    attach_trigger,
+)
 
 
 class _CcState:
@@ -237,35 +240,6 @@ def event_parameter(function: Any) -> str | None:
     return event_params[0]
 
 
-def validate_event_subscriptions(function: Any, path: str) -> None:
-    """Check every ``@on`` subscription against the event parameter.
-
-    Args:
-        function: The declared action carrying subscriptions and hints.
-        path: The action id, used in the refusal.
-
-    Raises:
-        QgisSdkDeclarationError: A subscription names a class that the
-            event parameter's annotation does not accept.
-    """
-    subscriptions = vars(function).get(ON_ATTRIBUTE, ())
-    if not subscriptions:
-        return
-    event_parameter_name = event_parameter(function)
-    if event_parameter_name is None:
-        return  # bare: runs with no arguments, so any subscription fits
-    from qgis_sdk.declarations._schemas import resolve_hints
-
-    hints = resolve_hints(function, path)
-    expected = hints.get(event_parameter_name)
-    for subscribed in subscriptions:
-        if not issubclass(subscribed, expected):
-            raise QgisSdkDeclarationError(
-                f"{path}: @on({subscribed.__name__}) does not match the "
-                f"event parameter annotated {expected.__name__}"
-            )
-
-
 BINDINGS_ATTRIBUTE = "__qgis_sdk_bindings__"
 BINDING_ORDER_ATTRIBUTE = "__qgis_sdk_binding_order__"
 
@@ -348,6 +322,7 @@ def action(
         if declare_discovered_stream(method, declared):
             return method
         method.__qgis_sdk_action__ = declared
+        attach_trigger(method, declared.id)
         return method
 
     if method is None:

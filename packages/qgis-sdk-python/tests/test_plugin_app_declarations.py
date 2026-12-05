@@ -4,7 +4,7 @@ import pytest
 from qgis_sdk import QgisSdkDeclarationError, QgisSdkPlugin
 from qgis_sdk.core import PluginContext, PluginRuntime, PluginServices, ResourceScope
 from qgis_sdk.declarations import describe
-from qgis_sdk.declarations._describe import describe_plugin
+from qgis_sdk.declarations._describe import describe_lowered_plugin, describe_plugin
 from qgis_sdk.declarations._plugin import action, plugin
 from qgis_sdk.testing import RecordingNotifications
 from qgis_sdk_tools.generate import generate_schema_typescript
@@ -35,7 +35,7 @@ def test_registered_action_preserves_identity_and_matches_class_contract() -> No
     double = app.action(id="double", title="Double")(double)
     assert double is original
     generated = app
-    expected = describe_plugin(ClassPlugin).to_dict()
+    expected = describe_lowered_plugin(ClassPlugin).to_dict()
     actual = describe(generated).to_dict()
     assert actual == expected
     assert "ctx" not in actual["actions"][0]["request"]["properties"]

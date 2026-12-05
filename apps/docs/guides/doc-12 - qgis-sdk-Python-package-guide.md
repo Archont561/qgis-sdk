@@ -994,11 +994,10 @@ agents read and the tests that drive a window find widgets by `objectName`.
 
 ## Desktop bindings and native surfaces
 
-A plugin reaches QGIS Desktop through bindings and declared native surfaces: a
-binding places an action on the toolbar, under a menu or behind a shortcut, and
-a surface is a `Dialog` or `Dock` subclass. `@app.surface` declares the class in
-place and returns it, and `app.surface(TheSurface)` declares one imported
-elsewhere.
+A plugin reaches QGIS Desktop through bindings and native surfaces: a binding
+places an action on the toolbar, under a menu or behind a shortcut; a surface
+is a `Dialog` or `Dock` subclass. `@app.surface` declares the class in
+place and returns it; `app.surface(TheSurface)` declares one imported elsewhere.
 
 ```python
 from qgis_sdk import QgisSdkPlugin, menu, shortcut, toolbar
@@ -1033,29 +1032,34 @@ def buffer(ctx: PluginContext, layer_id: str, distance: float) -> str: ...
 
 `@toolbar`, `@menu` and `@shortcut` stack with `@app.action` in either order, or
 apply to a surface class. `describe_bindings(app)` reports placements and
-registered surfaces; bindings are not serialized into the bridge contract, and
-icon paths are relative to `icons/`.
+registered surfaces; bindings stay out of the bridge contract, and icon paths
+are relative to `icons/`.
 
 **The trigger rule.** A placed action for a *surface* opens it; for an *action*
-it calls the handler with no arguments, so an action taking inputs cannot run from
-a button - `qgis-sdk check` reports `UI003` and the Desktop warns in the message
-bar. Give it a surface that collects the inputs and calls
-`self.ctx.actions.<id>(...)`. A handler that raises a `QgisSdkError` is reported
-and re-raised; one that returns a `JobHandle` gets a progress widget and a
-"finished"/"failed" message, while the handler itself stays on the GUI thread -
-offload with a `@job` rather than blocking the button.
+it dispatches the auto-derived trigger through the event bus: a click,
+`ctx.emit(action.trigger())` from a page, console or test, and a declared `@on`
+all run through that one dispatcher, and `@on(other_action.trigger)` runs
+another action after it. Every trigger reaches `describe()` and the plugin
+description with the action's id and an empty payload. A click carries no
+payload: a placed action's event parameter is optional
+(`event: T | None = None`), an unplaced one's stays required. A bare handler
+runs with no arguments, so an action taking inputs cannot run from a button -
+`qgis-sdk check` reports `UI003` and the Desktop warns in the message bar; give
+it a surface that collects the inputs and calls `self.ctx.actions.<id>(...)`. A
+handler raising `QgisSdkError` is reported and re-raised; one returning a
+`JobHandle` gets a progress widget on the GUI thread - offload with a `@job`.
 
 **Lifetimes.** A `Dialog` is a fresh instance per opening: the host binds
-`self.ctx` and `self.initial`, calls `build()`, shows the window parented to the
-main window, and on close calls `on_close()`, closes the view's scope and deletes
+`self.ctx` and `self.initial`, calls `build()`, shows it parented to the main
+window, and on close calls `on_close()`, closes the view's scope and deletes
 it. A `Dock` is one instance per plugin, created lazily and placed with
 `iface.addDockWidget`; its visibility persists in `ui.<surface id>.visible`.
 `self.ctx.view.request_close()` closes a dialog or hides a dock.
 
-**Surface-first: services without actions.** A plugin can consist entirely of
-registered surfaces: opening a dialog needs no action. A view's `UiContext`
-carries what its host supplied (see *Desktop host* above), and
-`ctx.desktop.iface` is the native escape hatch:
+**Surface-first: services without actions.** A plugin can be all registered
+surfaces: opening a dialog needs no action. A view's `UiContext` carries what
+its host supplied (see *Desktop host* above); `ctx.desktop.iface` is the escape
+hatch:
 
 ```python
 from qgis_sdk import QgisSdkPlugin, menu
@@ -1087,20 +1091,20 @@ algorithm calls are synchronous on the GUI thread, so `UiContext` offloads
 nothing. `fake_ui_context` takes the same capabilities as keywords.
 
 **`ctx.ui.show` and `UiContext.actions`.** `ctx.ui.show(Surface, initial={...})`
-opens a registered surface (an unlisted class is refused by name), and outside
-QGIS Desktop the absent `ui` service makes `ctx.ui` raise
+opens a registered surface (an unlisted class is refused by name); outside QGIS
+Desktop the absent `ui` service makes `ctx.ui` raise
 `QgisSdkUnsupportedCapabilityError`. Inside a surface, `self.ctx.actions.<id>(**values)`
-dispatches the plugin's own action as a bridge call does - unknown ids and fields
-refused by name, values coerced - with the *view's* authority: a second call while
-that action still runs from the view is refused, so a double-click cannot submit
-twice. `ctx.actions.ids` and `ctx.actions.running("<id>")` are the introspection.
+dispatches the plugin's own action as a bridge call does - unknown ids and
+fields refused by name, values coerced - with the *view's* authority: a second
+call while that action still runs is refused, so a double-click cannot submit
+twice. `ctx.actions.ids` and `ctx.actions.running("<id>")` are the
+introspection.
 
 **Testing without QGIS.** `FakeUi(scope, app=app)` stands in for the service:
-`ctx.ui.show(...)` records an `OpenedSurface` (`surface`, `initial`, `id`) and
-`FakeViewControl` records `request_close`. `qgis-sdk new --ui native` writes this
-shape with a passing starter test, and `qgis-sdk check` adds `UI002`-`UI004` and
-`ICON001` (an icon that is not a file under `<package>/icons/`). A class may
-declare `tree = UITree("file.ui")` instead of a `build()`.
+`ctx.ui.show(...)` records an `OpenedSurface` and `FakeViewControl` records
+`request_close`. `qgis-sdk new --ui native` writes this
+shape with a starter test, and `qgis-sdk check` adds `UI002`-`UI004` and
+`ICON001` (an icon that is not a file under `<package>/icons/`).
 
 ### Input components
 
@@ -1145,14 +1149,13 @@ class PickLayer(Dialog):
 the schema; to compose, return a `Column(name, [form, button])` from `build()`.
 
 **Files.** `FileInput.set_path(path)` and `DirectoryInput.set_path(path)` mint a
-`FileRef` through `ctx.files`, as the native widget does when the user picks, so a
-handler receives a ref and never a path (decision-20). `set_value(ref)` accepts
+`FileRef` through `ctx.files`, as the native widget does, so a handler receives
+a ref and never a path (decision-20). `set_value(ref)` accepts
 only a ref `ctx.files` can resolve, and `path()` is the current ref's path.
 
 **Under the fake.** A pure test attaches a component to a `UiContext` over
-`FakeLayers`/`FakeProject`/`FakeFiles` and never mounts it, and the contract the
-runtime tests natively (`tests/ui_component_contract.py`) passes against that
-state. `FileInput`, `DirectoryInput` and `Colour` are both markers in
+`FakeLayers`/`FakeProject`/`FakeFiles` without mounting; the runtime's own
+contract test (`tests/ui_component_contract.py`) passes against that state. `FileInput`, `DirectoryInput` and `Colour` are both markers in
 `qgis_sdk.models` and components in `qgis_sdk.ui`.
 
 ### Wiring: `@on`, `@subscribe`, `ctx.on`
@@ -1189,12 +1192,11 @@ never declares refused where it is written (decision-87 point 1). Catalogue
 signals carry typed payloads (`Button.Clicked(name)`, `Input.Changed(name,
 value)`): one parameter receives the event, none receives nothing.
 `component.clicked(handler)` subscribes and returns its unsubscribe. In a
-Designer file the element lives in, the decorator goes through the tree:
+Designer file the decorator goes through the tree:
 `@tree.<kind>("<objectName>").<signal>` - the kind fixes the signals, so an
-unknown kind or signal is an `AttributeError` where it is written and an id
-the file does not declare is refused at class definition. A name `build()`
-did not produce is refused when the surface opens; `qgis-sdk check` reports
-the Designer-file case as `UI002`.
+unknown kind or signal is an `AttributeError` where it is written, an id the
+file does not declare is refused at class definition, and a name `build()`
+did not produce is refused when the surface opens (`UI002`).
 
 **`@subscribe(stream, **request)`** subscribes the method to one of the app's
 `@app.stream` functions for the view's lifetime, validating the request as a
@@ -1244,9 +1246,8 @@ The class attributes are prototypes: every opening gets its own deep copy before
 `build()`, by the host and `build_surface` alike, so `self.results` is that
 window's table and two docks never share a listener. Shared state belongs on
 the plugin. A declarative `Custom` needs a factory; a widget
-instance cannot be copied. Every catalogue class therefore takes keywords
-(`Row([a, b])`, `Group([...], label=)`,
-`Button(text=)`, `ResultTable(columns=)`, `Custom(widget=)`), the positional
+instance cannot be copied. Every catalogue class takes keywords
+(like `Row([a, b])`, `Group([...], label=)`, `Button(text=)`); the positional
 `Name("name", ...)` forms still work, and an explicit name wins over the
 attribute's; a component without a name refuses to attach or snapshot.
 
@@ -1297,11 +1298,11 @@ state and a semantic `snapshot()`, mounted as QGIS widgets by the host:
 lists the semantic nodes of a mounted or unmounted tree, so an agent and a pure
 test read the same structure.
 
-**The widget form.** A plain class - typically a `QWidget` subclass you already
-have - with `kind = "dialog"` or `"dock"` and a constructor taking the `UiContext`
-is accepted in `surfaces`: the host shows the instance, binds `initial` when it can
-and calls `on_close()` if present. It opens only under a host, so keep it in a
-module declared native and reach it through the desktop harness.
+**The widget form.** A plain class - a `QWidget` subclass - with
+`kind = "dialog"` or `"dock"` and a constructor taking the `UiContext` is
+accepted in `surfaces`: the host shows the instance, binds `initial` when it can
+and calls `on_close()` if present. It opens only under a host: keep it in a
+native-declared module and reach it through the desktop harness.
 
 ### Behaviour mixins
 
@@ -1443,8 +1444,8 @@ def test_buffer_dialog(ui_snapshot, host):
 ```
 
 A snapshot with no approval fails with the path it expected, so a forgotten
-`approve()` shows in CI. `qgis_sdk_tools.ui_diff.diff_snapshots(before, after)` is
-the comparison behind the fixture and `qgis-sdk ui diff` alike, and
+`approve()` shows in CI. `qgis_sdk_tools.ui_diff.diff_snapshots(before, after)`
+is the comparison behind both the fixture and `qgis-sdk ui diff`;
 `SnapshotDiff.render()` is the text a failure shows.
 
 ### `ctx.log`
@@ -1452,9 +1453,8 @@ the comparison behind the fixture and `qgis-sdk ui diff` alike, and
 `ctx.log.info|warning|error(message, **fields)` is the plugin's structured log
 (decision-63): a `LogRecord(level, message, fields, plugin, time)` goes to the
 QGIS message log under the plugin's tab (`NativeLog`) and to
-`RecordingLog.records` in tests, and `subscribe(listener)` is how `LogView`
-follows it. `UiContext` carries `log` too, so every `LogView` shows what a
-surface did.
+`RecordingLog.records` in tests; `subscribe(listener)` is how `LogView`
+follows it, and `UiContext` carries `log` too.
 
 ### `ctx.notifications`
 
@@ -1471,9 +1471,10 @@ self.ctx.notifications.with_action("Undo", "undo_buffer", layer_id=output.id).su
 
 On the Desktop the message lands on the message bar at its level with a
 `QPushButton` named `notifications/<action_id>`; headless it goes to the message
-log with the label after the message; under `RecordingNotifications` every text is
-in `messages`, every `Notification(level, message, action)` in `records`, and
-`press(index=-1)` runs the button once `bind_actions(...)` named the dispatcher.
+log with its label; under `RecordingNotifications` every text is in `messages`,
+every `Notification(level, message, action)` in `records`, and
+`press(index=-1)` runs the button once `bind_actions(...)` named the
+dispatcher.
 The wire keeps `notifications.info` only - a page draws its own buttons over
 `actions.call` - and levelled feedback for pages arrives with the bridge store
 slice, so `HOST_FINGERPRINT` does not move mid-train.

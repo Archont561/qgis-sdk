@@ -3,7 +3,8 @@ Feature: Events are declared contracts that actions subscribe to and emit
   an on-decorator naming the event class on their action declaration, and
   ctx.emit delivers the instance to every subscribed action in declaration
   order, attempting each subscriber even when one fails. Event contracts
-  reach the description through those subscriptions only.
+  reach the description through those subscriptions, and every action's
+  auto-derived trigger appears beside them like any other event.
 
   Scenario: An event class declares its id and payload schema
     Given a payload Schema subclass carrying a field
@@ -47,11 +48,36 @@ Feature: Events are declared contracts that actions subscribe to and emit
     When the context emits an event instance twice
     Then the subscriber received two instances
 
-  Scenario: Event contracts reach describe through subscriptions only
+  Scenario: Event contracts reach describe through subscriptions, triggers beside them
     Given an application whose action subscribes to one event and ignores another
     When the application is described
     Then the description carries the subscribed event's payload schema
     And the unsubscribed event is absent
+    And the action's auto-derived trigger appears as an event
+
+  Scenario: Every action owns an auto-derived trigger event
+    Given an application with one plain action
+    When the application is described
+    Then the description carries an event with the action's id
+    And that event's payload is empty
+
+  Scenario: Emitting the trigger invokes the action like any emit
+    Given a running application whose action records what it receives
+    When the context emits the action's trigger
+    Then the action ran with no payload
+
+  Scenario: Another action subscribes to a trigger for sequencing
+    Given a running application whose second action subscribes to the first's trigger
+    When the context emits the first action's trigger
+    Then the owner ran before the subscriber
+
+  Scenario: Subscribing an action to its own trigger is refused
+    When an action stacks a subscription on its own trigger
+    Then the construction is refused naming the implicit subscription
+
+  Scenario: A placed action declares its event parameter optional
+    When a placed action declares a required event parameter
+    Then the construction is refused naming the optional rule
 
   Scenario: A subscription must name a declared event
     When an action stacks a subscription on a plain class
