@@ -29,7 +29,6 @@ operation answers a vector layer description.
 from __future__ import annotations
 
 import re
-from dataclasses import replace
 from typing import Any
 
 from qgis.core import (
@@ -60,6 +59,7 @@ from qgis_sdk.models import (
     QgisSdkUnsupportedCapabilityError,
     VectorLayerInfo,
 )
+from qgis_sdk.models.schema import schema_fields
 
 
 class _CcState:
@@ -261,7 +261,8 @@ class _NativeConnectionsMixin1:
             for index, field_name in enumerate(layer.fields().names())
             if index not in primary
         )
-        return replace(info, field_names=names)
+        values = {name: getattr(info, name) for name in schema_fields(type(info))}
+        return type(info)(**{**values, "field_names": names})
 
     def test(self, provider: str, name: str) -> ConnectionTest:
         connection = self._require(provider, name)
