@@ -433,3 +433,99 @@ def test_a_snapshot_names_the_attribute_a_declared_component_came_from(
     assert nodes["plain"]["attribute"] == "plain"
     # A component built by hand has no attribute to report.
     assert "attribute" not in Button("loose", text="x").snapshot()
+
+
+# -- the reserved Layout declaration ----------------------------------------------------
+
+
+def test_layout_is_the_reserved_explicit_root(ctx: UiContext) -> None:
+    class Composed(Dialog):
+        export = Button("export", text="Export")
+        note = Text()
+        Layout = Column([note, export])
+
+    built = build_surface(Composed, ctx)
+    assert isinstance(built.root, Column)
+    assert built.root is built.surface.Layout
+    assert snapshot_names(ui_snapshot(built.root)) == (
+        "Layout",
+        "form/note",
+        "buttons/export",
+    )
+    # The root's copies are the instance's: clicking hits the same button
+    # the handler below would see.
+    seen: list[str] = []
+
+    @built.surface.export.clicked
+    def _clicked(event: Button.Clicked) -> None:
+        seen.append(event.name)
+
+    built.find("export").click()
+    assert seen == ["export"]
+
+
+def test_layout_stacks_with_loose_roots_in_declaration_order(ctx: UiContext) -> None:
+    class Half(Dialog):
+        head = Text()
+        Layout = Column([head])
+        tail = Button("tail", text="Tail")
+
+    built = build_surface(Half, ctx)
+    # The explicit root plus what it does not contain, in declaration order:
+    # a stacking Column named after the surface holds both.
+    assert isinstance(built.root, Column)
+    assert built.root is not built.surface.Layout
+    names = snapshot_names(ui_snapshot(built.root))
+    assert names[0] == "half"
+    assert names[1:] == ("Layout", "form/head", "buttons/tail")
+
+
+def test_layout_must_hold_a_component(ctx: UiContext) -> None:
+    with pytest.raises(QgisSdkUiError, match="Layout is the reserved"):
+
+        class Bad(Dialog):
+            Layout = "columns"
+
+
+def test_a_class_child_column_composes_declared_components(ctx: UiContext) -> None:
+
+    class ExportButtons(Dialog):
+        export = Button("export", text="Export")
+        cancel = Button("cancel", text="Cancel")
+        tools = Column([export, cancel])
+
+    built = build_surface(ExportButtons, ctx)
+    assert snapshot_names(ui_snapshot(built.root)) == (
+        "tools",
+        "buttons/export",
+        "buttons/cancel",
+    )
+    assert built.find("export") is built.surface.export
+
+
+def test_a_class_child_column_holds_a_tree(ctx: UiContext, tmp_path) -> None:
+    from qgis_sdk.ui import UITree
+
+    ui_file = tmp_path / "panel.ui"
+    ui_file.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<ui version="4.0">\n'
+        " <class>Panel</class>\n"
+        ' <widget class="QWidget" name="Panel">\n'
+        '  <layout class="QVBoxLayout" name="verticalLayout">\n'
+        '   <item><widget class="QLineEdit" name="note"/></item>\n'
+        "  </layout>\n"
+        " </widget>\n"
+        "</ui>\n",
+        encoding="utf-8",
+    )
+
+    class Panel(Dialog):
+        tree = UITree(str(ui_file))
+        go = Button("go", text="Go")
+        Layout = Column([tree, go])
+
+    built = build_surface(Panel, ctx)
+    assert isinstance(built.root, Column)
+    assert built.find("note") is not None
+    assert built.find("go") is built.surface.go
