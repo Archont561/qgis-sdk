@@ -141,7 +141,7 @@ class Ticker:
 class BufferDialog(RunsJobs, HasAcceptCancel, Dialog):
     title = "Buffer"
 
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         self.progress = JobProgress("job")
         return Column(
             "root",
@@ -190,7 +190,7 @@ class Declared(Dialog):
 
 
 class HandBuilt(Dialog):
-    def build(self) -> QWidget:
+    def build(self, ctx) -> QWidget:
         widget = QWidget()
         layout = QVBoxLayout(widget)
         spin = QDoubleSpinBox(widget)
@@ -225,7 +225,7 @@ class FromFile(HasAcceptCancel, Dialog):
 
 
 class Watcher(Dialog):
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         return Column("root", [])
 
     @subscribe("ticks")

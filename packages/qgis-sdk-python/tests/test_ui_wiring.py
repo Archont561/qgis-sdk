@@ -109,7 +109,7 @@ def _cc_test_a_designer__p2(_s):
 def _cc_test_a_designer__p3(_s):
 
     with pytest.raises(QgisSdkUiError, match="does not exist"):
-        _s.NoFile().build()
+        _s.NoFile().build(_s.ctx)
 
     class Nothing(Dialog):
         pass
@@ -117,7 +117,7 @@ def _cc_test_a_designer__p3(_s):
     _s.Nothing = Nothing
 
     with pytest.raises(NotImplementedError, match="Designer file"):
-        _s.Nothing().build()
+        _s.Nothing().build(_s.ctx)
 
 
 _CC_TEXT_1 = """\
@@ -310,7 +310,7 @@ def plugin_of(runtime: PluginRuntime) -> WiringPlugin:
 
 
 class BufferDialog(Dialog):
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         self.seen: list[object] = []
         return Column(
             "root",
@@ -390,7 +390,7 @@ def test_a_name_no_node_carries_is_refused_before_anything_connects(
     ctx: UiContext,
 ) -> None:
     class Wrong(Dialog):
-        def build(self) -> Column:
+        def build(self, ctx) -> Column:
             return Column("root", [Number("distance")])
 
         @on("radius").changed
@@ -400,7 +400,7 @@ def test_a_name_no_node_carries_is_refused_before_anything_connects(
         build_surface(Wrong, ctx)
 
     class WrongSignal(Dialog):
-        def build(self) -> Column:
+        def build(self, ctx) -> Column:
             return Column("root", [Number("distance")])
 
         @on("distance").clicked
@@ -431,7 +431,7 @@ def test_the_decorators_refuse_what_they_cannot_mark() -> None:
 
 
 class Watcher(Dialog):
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         self.events: list[StreamEvent] = []
         return Column("root", [Button("poke", "Poke")])
 
@@ -533,7 +533,7 @@ def test_subscribe_without_streams_or_an_unknown_stream_is_refused(
     scope: ResourceScope,
 ) -> None:
     class Listens(Dialog):
-        def build(self) -> Column:
+        def build(self, ctx) -> Column:
             return Column("root", [])
 
         @subscribe("ticks")
@@ -638,7 +638,7 @@ class _SumBehaviours(RunsJobs, HasAcceptCancel, SubscribesStreams):
 class SumDialog(_SumBehaviours, Dialog):
     accept_result: Any = None
 
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         self.progress = JobProgress("job")
         self.closed_by: list[str] = []
         return Column("root", [self.progress, AcceptCancel()])
@@ -692,7 +692,7 @@ def test_has_accept_cancel_runs_the_hooks_and_closes_the_window(
 
 def test_has_accept_cancel_needs_its_button_row(ctx: UiContext) -> None:
     class NoRow(HasAcceptCancel, Dialog):
-        def build(self) -> Column:
+        def build(self, ctx) -> Column:
             return Column("root", [Number("distance")])
 
     with pytest.raises(QgisSdkUiError, match="no node named 'dialog_buttons'"):
@@ -701,7 +701,7 @@ def test_has_accept_cancel_needs_its_button_row(ctx: UiContext) -> None:
     class WrongRow(HasAcceptCancel, Dialog):
         buttons = "distance"
 
-        def build(self) -> Column:
+        def build(self, ctx) -> Column:
             return Column("root", [Number("distance")])
 
     with pytest.raises(QgisSdkUiError, match="not an AcceptCancel row"):

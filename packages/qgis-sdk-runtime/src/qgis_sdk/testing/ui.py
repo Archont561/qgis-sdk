@@ -96,7 +96,7 @@ def _build_surface_tail1(**values):
         # fake signals a test emits.
         root: Any = fake_ui_tree(resolve_ui_path(surface, surface.ui))
     else:
-        root = instance.build()
+        root = instance.build(ctx)
     if isinstance(root, Component) and not root.attached:
         root.attach(ctx)
     wire_surface(instance, root, ctx)
@@ -284,7 +284,7 @@ class BuiltSurface:
 def build_surface(
     surface: type, ctx: UiContext, *, initial: Mapping[str, object] | None = None
 ) -> BuiltSurface:
-    """Run ``surface.build()`` under ``ctx`` exactly as the host would, minus Qt.
+    """Run ``surface.build(ctx)`` under ``ctx`` exactly as the host would, minus Qt.
 
     The instance gets ``ctx`` and ``initial`` first; a catalogue component
     ``build()`` returns is attached to the context, never mounted; the

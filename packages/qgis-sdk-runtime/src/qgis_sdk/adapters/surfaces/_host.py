@@ -76,7 +76,7 @@ class _SurfaceHostMixin2:
             materialise(instance)
             instance.ctx = ui
             instance.initial = values
-            return instance, instance.build()
+            return instance, instance.build(ui)
         # The widget form (decision-55): the class is the widget and takes the
         # context; ``initial`` is set when it can be.
         instance = bound.cls(ui)

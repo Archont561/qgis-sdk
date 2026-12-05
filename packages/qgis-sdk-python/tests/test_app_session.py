@@ -39,7 +39,7 @@ def slow(ctx: WorkerContext, input: ValueInput) -> int:
 class Details(Dialog):
     """A surface: only a GUI host can open one."""
 
-    def build(self):  # pragma: no cover - never built without a window
+    def build(self, ctx):  # pragma: no cover - never built without a window
         return None
 
 

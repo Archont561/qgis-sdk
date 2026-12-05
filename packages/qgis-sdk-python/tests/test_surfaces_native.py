@@ -240,7 +240,7 @@ CLOSED: list[str] = []
 class BufferDialog(Dialog):
     title = "Buffer a layer"
 
-    def build(self):
+    def build(self, ctx):
         from qgis.PyQt.QtWidgets import QLabel
 
         BUILT.append(self.ctx)
@@ -252,7 +252,7 @@ class BufferDialog(Dialog):
 
 
 class LayerPanel(Dock, area="left"):
-    def build(self):
+    def build(self, ctx):
         from qgis.PyQt.QtWidgets import QLabel
 
         BUILT.append(self.ctx)
@@ -265,7 +265,7 @@ class LayerPanel(Dock, area="left"):
 class NoteDialog(Dialog):
     title = "A note"
 
-    def build(self):
+    def build(self, ctx):
         # A catalogue component: the host attaches and mounts it.
         self.note = Text("note", value=self.initial.get("note", ""))
         return self.note
@@ -619,7 +619,7 @@ def test_ctx_ui_refuses_a_surface_the_plugin_does_not_list(desktop: Any) -> None
     from qgis_sdk.ui import Dialog
 
     class Stray(Dialog):
-        def build(self) -> object:
+        def build(self, ctx) -> object:
             return object()
 
     with pytest.raises(QgisSdkUiError, match="Stray is not registered"):

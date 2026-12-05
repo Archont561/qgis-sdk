@@ -15,7 +15,7 @@ scenarios("features/ui_show.feature")
 class Panel(Dialog):
     title = "Panel"
 
-    def build(self) -> object:
+    def build(self, ctx) -> object:
         return Text("panel", value="panel")
 
 

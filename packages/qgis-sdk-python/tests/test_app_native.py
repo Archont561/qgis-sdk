@@ -140,7 +140,7 @@ class Greeting(Dialog):
 
     title = "Greeting"
 
-    def build(self):
+    def build(self, ctx):
         from qgis.PyQt.QtWidgets import QLabel
 
         return QLabel("hello")
@@ -151,7 +151,7 @@ class Inspector(Dock):
 
     title = "Inspector"
 
-    def build(self):
+    def build(self, ctx):
         from qgis.PyQt.QtWidgets import QLabel
 
         return QLabel("inspector")

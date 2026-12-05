@@ -13,7 +13,7 @@ _UI001_SOURCE = """
 
 
         class Buffer(Window):
-            def build(self):
+            def build(self, ctx):
                 from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget
 
                 widget = QWidget()
@@ -36,7 +36,7 @@ _UI001_SOURCE = """
 
 
         class NotASurface:
-            def build(self):
+            def build(self, ctx):
                 from qgis.PyQt.QtWidgets import QSpinBox
 
                 return QSpinBox()

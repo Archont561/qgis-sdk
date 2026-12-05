@@ -31,7 +31,7 @@ from qgis_sdk.ui import Button, Column, Dialog, Dock, Number, canonical_json
 class BufferDialog(Dialog):
     title = "Buffer"
 
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         return Column(
             "root",
             [
@@ -44,7 +44,7 @@ class BufferDialog(Dialog):
 class Panel(Dock):
     title = "Panel"
 
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         return Column("root", [Number("amount")])
 
 

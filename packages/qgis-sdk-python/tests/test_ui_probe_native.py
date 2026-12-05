@@ -48,7 +48,7 @@ def buffer(ctx: PluginContext, distance: float) -> str:
 class BufferDialog(Dialog):
     title = "Buffer"
 
-    def build(self):
+    def build(self, ctx):
         distance = Number("distance")
         form = Form([distance])
         run = Button("run")

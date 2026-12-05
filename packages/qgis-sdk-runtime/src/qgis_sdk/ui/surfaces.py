@@ -7,12 +7,12 @@ class the author writes and lists on the plugin::
     class BufferDialog(Dialog):
         title = "Buffer a layer"
 
-        def build(self):
+        def build(self, ctx):
             from qgis.PyQt.QtWidgets import QLabel
             return QLabel("...")   # any QWidget - the catalogue comes later
 
     class LayerPanel(Dock, area="right"):
-        def build(self): ...
+        def build(self, ctx): ...
 
     app = QgisSdkPlugin(id="field_tools", title="Field tools")
     app.surface(BufferDialog)
@@ -95,7 +95,7 @@ class Surface:
     ctx: UiContext
     initial: Mapping[str, Any]
 
-    def build(self) -> Any:
+    def build(self, ctx) -> Any:
         """Return the widget the host shows; the one Qt-touching author hook.
 
         The default loads ``ui`` when the class names a Designer file, else

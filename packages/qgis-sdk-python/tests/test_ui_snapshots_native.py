@@ -33,14 +33,14 @@ from qgis_sdk_tools.snapshots import SnapshotMismatch, Snapshots
 class AlphaDialog(Dialog):
     title = "Alpha"
 
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         return Column("root", [Number("alpha")])
 
 
 class BetaDialog(Dialog):
     title = "Beta"
 
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         return Column("root", [Number("beta")])
 
 

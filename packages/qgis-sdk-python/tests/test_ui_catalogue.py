@@ -54,7 +54,7 @@ def rendering(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Render
 class ResultsPanel(Dialog):
     title = "Results"
 
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         self.progress = JobProgress("job")
         return Panel(
             "root",

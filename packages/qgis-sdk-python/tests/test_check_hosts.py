@@ -144,7 +144,7 @@ def test_a_dialog_surface_on_a_server_only_plugin_is_a_finding() -> None:
         from qgis_sdk.ui import Dialog
 
         class PingDialog(Dialog):
-            def build(self): ...
+            def build(self, ctx): ...
         """
 
     messages = found(source)
@@ -168,7 +168,7 @@ def test_a_plain_module_has_nothing_to_answer_for() -> None:
         from qgis_sdk.ui import Dialog
 
         class Helper:
-            def build(self): ...
+            def build(self, ctx): ...
         """
 
     assert found(source) == []
@@ -393,7 +393,7 @@ def test_the_app_host_satisfies_a_window_binding() -> None:
         def ping(ctx) -> None: ...
 
         class PingDialog(Dialog):
-            def build(self): ...
+            def build(self, ctx): ...
         """
 
     assert found(source, hosts=("app",)) == []
