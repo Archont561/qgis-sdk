@@ -43,6 +43,7 @@ from qgis_sdk.declarations import (
     register_predicate_describer,
     validate_given,
 )
+from qgis_sdk.models import QgisSdkUiError
 
 if TYPE_CHECKING:
     from qgis_sdk.core.contexts import UiContext
@@ -92,9 +93,16 @@ class Surface:
             kwargs: Class keywords the subclass was given (``area=``...).
         """
         super().__init_subclass__(**kwargs)
-        from qgis_sdk.ui.components import TreeTarget, UITree
+        from qgis_sdk.ui.components import Component, TreeTarget, UITree
         from qgis_sdk.ui.wiring import wires_of
 
+        layout = vars(cls).get("Layout")
+        if layout is not None and not isinstance(layout, Component):
+            raise QgisSdkUiError(
+                f"{cls.__name__}: Layout is the reserved explicit root; "
+                f"assign a component (Layout = Column([...])), got "
+                f"{type(layout).__name__}"
+            )
         for value in vars(cls).values():
             if isinstance(value, UITree):
                 value.resolve_for(cls)

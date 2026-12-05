@@ -20,7 +20,8 @@ instance holds the instance's buttons and a ``Button`` its instance's
 ``JobProgress``. The host does this right after constructing the surface,
 before ``build()``; :func:`declared_root` is what the default ``build()``
 returns: the components no other declared component contains, as one
-``Column`` when there are several. :func:`apply_initial` is the other half
+``Column`` when there are several - or the reserved ``Layout`` attribute
+when the class declares one as its explicit root. :func:`apply_initial` is the other half
 of the default ``build()``: the ``initial`` values the opener passed go to
 the declared inputs of those names (at any depth - a ``Form`` or a ``Group``
 declared on the class counts), and a name no declared input carries is
