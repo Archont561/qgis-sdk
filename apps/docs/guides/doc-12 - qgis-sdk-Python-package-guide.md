@@ -3234,8 +3234,7 @@ scoped and
 [decision-65](../../../backlog/decisions/decision-65%20-%20Run-registered-jobs-on-workers-with-owner-scoped-named-submission.md)
 worker-first: a job is a decorated plain function whose first parameter is the
 injected `WorkerContext` and whose second is one Schema input, and submission
-is `ctx.jobs.<name>.delay(input=...)` - an instance of that input Schema -
-with a handle typed end to end.
+is `ctx.jobs.<name>.delay(input=...)` with a handle typed end to end.
 Since 0.9.0 the driving thread submits, validates and delivers but never calls
 your function. `qgis_sdk.jobs` is QGIS-free: the host drives `tick()` from
 whatever event loop it already has.
@@ -3342,11 +3341,11 @@ below). An
 with the migration it needs. `JobDescription.asynchronous` stays in the
 transport description and is always `False` since 0.9.0, so a 0.8 reader still
 parses one.
-The submission carries an instance of the input Schema: a missing or unknown
-field is refused where it is constructed (`QgisSdkDeclarationError`), a value
-of the wrong shape is refused by `delay` with `QgisSdkJobRejectedError`
-naming every problem before anything runs; positional arguments are a
-`TypeError`; a result of the wrong type fails the job, not the tick.
+The submission is an instance of the input Schema: missing or unknown fields
+are refused where they are constructed (`QgisSdkDeclarationError`);
+wrong-shaped values are refused by `delay` with `QgisSdkJobRejectedError`
+before anything runs; positional arguments are a `TypeError`; a result of the
+wrong type fails the job, not the tick.
 :::
 :::accordion title="What may a job body touch?"
 The whole body runs on a worker thread (decision-65), so it is handed a
@@ -3400,9 +3399,8 @@ handle = ctx.jobs.bind(add).delay(input=SumInput(a=1, b=2))
 ```
 
 Move `self.ctx` to the injected `ctx` argument, wrap the inputs in one
-Schema class and pass it as the second argument, and call `delay(input=...)`
-with an instance of that Schema. A class handed to `@job` or `bind` is refused
-with a message that points here.
+Schema class as the second argument, and call `delay(input=...)`. A class
+handed to `@job` or `bind` is refused with a message that points here.
 
 ### Three rules decide everything else
 
@@ -4927,6 +4925,11 @@ what they own at construction:
 | `app.add_provider(tools)` | `providers=[tools]` on the `QgisSdkPlugin(...)` constructor |
 | `invoke(f, ctx, layer_id=..., ...)` | `invoke(f, ctx, SomeInput(layer_id=...))` - the input Schema instance |
 | `@tool(captures=...)`, `start()`, `declared_tools`, `tools=[...]` | removed: an action calls `ctx.canvas.capture(shape, deliver)` directly |
+
+| | 0.11.0 form | Next minor form |
+| :-- | :-- | :-- |
+| Jobs take one input Schema | `@job def f(ctx, left: int, right: int) -> SumResult`, submitted as `ctx.jobs.add.delay(left=1)` | `@job def f(ctx, input: SumInput) -> SumResult`, submitted as `ctx.jobs.add.delay(input=SumInput(left=1))` |
+| Contract models are Schema subclasses | `BufferRequest` and the layer descriptions are frozen dataclasses | the same classes extend `Schema`; construction and attributes are unchanged, `dataclasses.replace`/`asdict` no longer apply, and `to_wire()` answers with the plain dict |
 
 ## 0.2.0 migration notes
 
