@@ -1155,7 +1155,7 @@ runtime tests natively (`tests/ui_component_contract.py`) passes against that
 state. `FileInput`, `DirectoryInput` and `Colour` are both markers in
 `qgis_sdk.models` and components in `qgis_sdk.ui`.
 
-### Wiring: binding decorators, `@subscribe`, `ctx.on`
+### Wiring: `@on`, `@subscribe`, `ctx.on`
 
 A surface's methods connect to its widgets *after* `build()` and disconnect
 when the window goes - by the host under QGIS, by `build_surface` under the
