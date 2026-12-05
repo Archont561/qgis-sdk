@@ -11,6 +11,7 @@ from qgis_sdk.bindings import (
 from qgis_sdk.core import PluginContext, PluginRuntime, UiContext
 from qgis_sdk.models import QgisSdkUiError
 from qgis_sdk.ui.actions import ViewActions
+from qgis_sdk.ui.builder import UiBuilders
 from qgis_sdk.ui.components import Component
 from qgis_sdk.ui.declarative import materialise
 from qgis_sdk.ui.streams import ViewStreams
@@ -192,7 +193,7 @@ class _SurfaceHostMixin2:
         self._toggles.clear()
 
 
-class SurfaceHost(SurfaceHostMixin1, _SurfaceHostMixin2):
+class SurfaceHost(UiBuilders, SurfaceHostMixin1, _SurfaceHostMixin2):
     """``ctx.ui`` under the Desktop host; also what the bindings open and toggle."""
 
     def __init__(

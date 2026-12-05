@@ -12,7 +12,7 @@ TESTS = "packages/qgis-sdk-python/tests/scripts"
 SMOKES = (
     "test_headless_webengine_smoke_loads_a_page_and_exits_cleanly",
     "test_headless_lifecycle_smoke_starts_and_unloads_a_plugin",
-    "test_offscreen_host_smoke_proves_the_four_ac6_stages",
+    "test_offscreen_host_smoke_proves_the_five_host_stages",
     "test_headless_qt_scheduler_smoke_adopts_the_seam",
     "test_native_services_smoke_opens_a_layer_and_releases_it",
     "test_real_qgis_desktop_qualifies_the_adapter_lifecycle",

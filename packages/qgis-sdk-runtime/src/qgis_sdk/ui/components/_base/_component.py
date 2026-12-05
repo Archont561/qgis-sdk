@@ -129,7 +129,9 @@ class _ComponentMixin1:
             if self._ctx is ctx:
                 return self
             raise QgisSdkUiError(f"{self._describe()} is already attached")
-        _ = self.name  # a node without a name cannot be found or snapshotted
+        # An unnamed node - a ``ctx.ui.row(...)`` runtime root, or a
+        # programmatic child - attaches like any other: finding by name and
+        # snapshotting still refuse it by name (decision-87).
         self._ctx = ctx
         ctx.scope.on_close(self.dispose)
         for child in self.children():
@@ -157,7 +159,11 @@ class _ComponentMixin2:
                 f"mounting {self._describe()} needs QGIS: {error}"
             ) from error
         rendering = catalogue.mount(self, parent, on_change=self._from_widget)
-        rendering.widget.setObjectName(self.object_name)
+        if self.named:
+            # An unnamed runtime root (a ``ctx.ui.row(...)`` windowed as an
+            # ephemeral tree) keeps Qt's default: a name is what addresses
+            # a node, and this one was never given one (decision-87).
+            rendering.widget.setObjectName(self.object_name)
         self._syncing = True
         try:
             rendering.apply(self._state())

@@ -256,7 +256,7 @@ def _find(root: Any, name: str) -> Any:
     """Find the widget a surface published under ``name``, or ``None``."""
     if not isinstance(root, Component):
         return _find_widget(root, name)
-    if root.name == name:
+    if root.named and root.name == name:
         return root
     found = _find_in_component(root, name)
     if found is not None:

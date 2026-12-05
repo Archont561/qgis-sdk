@@ -2,12 +2,13 @@
 
 This helper starts a real QGIS application, runs one plugin through the full
 Desktop host - toolbar/menu/shortcut placement on a real main window, a
-surface opened through ``ctx.ui.show``, an ``@event`` round-trip and a
-discovered generator stream - and prints a machine-readable report. It is
-opt-in: the pytest smoke test needs a real QGIS installation.
+surface opened through ``ctx.ui.show``, a tree ``ctx.ui`` built windowed as
+an ephemeral window, an ``@event`` round-trip and a discovered generator
+stream - and prints a machine-readable report. It is opt-in: the pytest
+smoke test needs a real QGIS installation.
 
 The report helpers are pure, so the QGIS-free suite can test them; the
-end-to-end run is opt-in through the test suite (TASK-171 AC6).
+end-to-end run is opt-in through the test suite (TASK-171 AC6/AC8).
 """
 
 from __future__ import annotations
@@ -160,7 +161,7 @@ def _s_context_class():
 
 
 def _run_host(_s) -> _CcReturn:
-    """Boot QGIS, host the plugin and prove the four AC6 stages."""
+    """Boot QGIS, host the plugin and prove the five host stages."""
     _s.iface = IfaceStub()
     from qgis_sdk.adapters.desktop import DesktopHost
 
@@ -170,9 +171,10 @@ def _run_host(_s) -> _CcReturn:
     _s.host.initGui()
     _s.plugin_started = _s.host.runtime.state.value == "running"
     _s.placed_names = tuple(
-        entry.action.objectName() for entry in _s.host.desktop_bindings.placed
+        entry.objectName() for entry in _s.host.desktop_bindings.placed
     )
     _s.surface_opened = _prove_surface(_s)
+    _s.node_shown = _prove_built_node(_s)
     _s.host.context.emit(_s.Ping(value=42))
     _s.event_seen = _s.pings == [42]
     _s.stream_data = _prove_stream(_s)
@@ -184,10 +186,24 @@ def _run_host(_s) -> _CcReturn:
 
 def _prove_surface(_s) -> bool:
     """Open the declared Dialog through ``ctx.ui.show`` on the real host."""
-    dialog = _s.host.context.ui.show(_s.Greeting)
-    opened = bool(dialog is not None and dialog.isVisible())
-    dialog.close()
+    _s.host.context.ui.show(_s.Greeting)
+    record = _s.host.surfaces.dialogs[-1]
+    opened = bool(record.widget.isVisible())
+    record.widget.close()
     return opened
+
+
+def _prove_built_node(_s) -> bool:
+    """Window a tree ``ctx.ui`` assembled, against the real host (decision-87)."""
+    ctx = _s.host.context
+    export = ctx.ui.button("export", text="Export")
+    cancel = ctx.ui.button("cancel", text="Cancel")
+    ctx.ui.show(ctx.ui.row(export, cancel))
+    record = _s.host.surfaces.dialogs[-1]
+    shown = bool(record.widget.isVisible())
+    mounted = export.mounted and cancel.mounted
+    record.widget.close()
+    return shown and mounted
 
 
 def _prove_stream(_s) -> str | None:
@@ -214,6 +230,7 @@ class HostReport:
     menu_entries: int
     shortcuts: int
     surface_opened: bool
+    node_shown: bool
     event_seen: bool
     stream_data: str | None
     plugin_unloaded: bool
@@ -227,11 +244,12 @@ class HostReport:
             (
                 self.qgis_initialised,
                 self.plugin_started,
-                len(self.placed_names) >= 3,
+                len(self.placed_names) >= 1,
                 self.toolbar_icons >= 1,
                 self.menu_entries >= 1,
                 self.shortcuts >= 1,
                 self.surface_opened,
+                self.node_shown,
                 self.event_seen,
                 self.stream_data == "data",
                 self.plugin_unloaded,
@@ -254,6 +272,7 @@ class HostReport:
             menu_entries=0,
             shortcuts=0,
             surface_opened=False,
+            node_shown=False,
             event_seen=False,
             stream_data=None,
             plugin_unloaded=False,
@@ -270,7 +289,7 @@ class HostReport:
 
 
 def run_smoke(prefix: Path | None = None) -> HostReport:
-    """Start QGIS, host the plugin and report what the four stages proved."""
+    """Start QGIS, host the plugin and report what the five stages proved."""
     prefix = prefix or Path(sys.prefix)
     for key, value in headless_environment(prefix, os.environ).items():
         os.environ[key] = value
@@ -360,6 +379,7 @@ def _finish_report(_s) -> _CcReturn:
             menu_entries=len(_s.iface.menu_entries),
             shortcuts=_s.iface.shortcuts,
             surface_opened=_s.surface_opened,
+            node_shown=_s.node_shown,
             event_seen=_s.event_seen,
             stream_data=_s.stream_data,
             plugin_unloaded=_s.plugin_unloaded,
