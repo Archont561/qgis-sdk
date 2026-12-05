@@ -43,6 +43,13 @@ from qgis_sdk.ui.components._scalars import (
     Text,
     Toggle,
 )
+from qgis_sdk.ui.components._tree import (
+    TreeBinding,
+    TreeTarget,
+    UITree,
+    tree_kinds,
+    tree_signal,
+)
 
 __all__ = [
     "NATIVE_CATALOGUE",
@@ -63,5 +70,10 @@ __all__ = [
     "Option",
     "Text",
     "Toggle",
+    "TreeBinding",
+    "TreeTarget",
+    "UITree",
     "split_name_and_children",
+    "tree_kinds",
+    "tree_signal",
 ]

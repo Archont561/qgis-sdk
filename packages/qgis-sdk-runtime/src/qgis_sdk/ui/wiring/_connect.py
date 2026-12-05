@@ -8,10 +8,10 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from qgis_sdk.models import QgisSdkUiError
-from qgis_sdk.ui.components import Component, Container
+from qgis_sdk.ui.components import Component, Container, TreeTarget, tree_signal
 from qgis_sdk.ui.components._base._signal import Signal
 
-from ._types import ON_SIGNALS, QT_CHANGED, QT_SIGNALS, Wire
+from ._types import Wire
 
 if TYPE_CHECKING:
     from qgis_sdk.core.contexts import UiContext
@@ -35,32 +35,32 @@ class _CcReturn:
 
 def _cc_connection_p1(_s):
     _s.shown = _s.wire.shown
+    if isinstance(_s.wire.target, TreeTarget):
+        return _CcReturn(_tree_connection(_s.root, _s.wire, _s.method, _s.surface))
     _s.node = _node(_s.root, _s.wire, _s.surface)
     _s.signal = _s.wire.signal or "changed"
 
 
 def _cc_connection_p2(_s):
     if isinstance(_s.node, Component):
-        _s.subscription_name = ON_SIGNALS.get(_s.signal, _s.signal)
-        _s.subscribe_method = getattr(_s.node, _s.subscription_name, None)
-        if not callable(_s.subscribe_method) or _s.subscription_name in _cc_fresh_1():
+        _s.subscribe_method = getattr(_s.node, _s.signal, None)
+        if not callable(_s.subscribe_method):
             raise QgisSdkUiError(
-                f"@on({_s.shown}).{_s.signal}: {type(_s.node).__name__} "
+                f"{_s.shown}.{_s.signal}: {type(_s.node).__name__} "
                 f"{_s.node.name!r} has no such signal"
             )
         _s.listener = _adapt(_s.method)
         if isinstance(_s.subscribe_method, Signal):
             return _CcReturn(lambda: _s.subscribe_method.subscribe(_s.listener))
         return _CcReturn(lambda: _s.subscribe_method(_s.listener))
-    _s.qt_signal = _qt_signal(_s.node, _s.signal)
+    # A non-component node is a raw widget: only a tree wire reaches one,
+    # and that path resolves its Qt signal from the kind's declaration.
+    raise QgisSdkUiError(
+        f"{_s.shown}: {type(_s.node).__name__} is not a declared component"
+    )
 
 
 def _cc_connection_p3(_s):
-    if _s.qt_signal is None:
-        raise QgisSdkUiError(
-            f"@on({_s.shown}, {_s.signal!r}): widget {_s.shown} "
-            f"({type(_s.node).__name__}) has no such signal"
-        )
     _s.slot = _adapt(_s.method)
 
 
@@ -239,17 +239,14 @@ def _node(root: Any, wire: Wire, surface: Any) -> Any:
         if target.named and _find(root, target.name) is target:
             return target
         raise QgisSdkUiError(
-            f"@on({wire.shown}) on {type(surface).__name__}: the component is "
+            f"{wire.shown} on {type(surface).__name__}: the component is "
             f"not declared on {type(surface).__name__} and build() did not "
             "place it"
         )
-    node = _find(root, target)
-    if node is None:
-        raise QgisSdkUiError(
-            f"@on({target!r}) on {type(surface).__name__}: "
-            f"build() produced no node named {target!r}"
-        )
-    return node
+    raise QgisSdkUiError(
+        f"wire target {target!r} on {type(surface).__name__}: only a declared "
+        "component or a tree widget can be wired"
+    )
 
 
 def _find(root: Any, name: str) -> Any:
@@ -313,17 +310,85 @@ def _find_fake(widget: Any, name: str) -> Any:
     return None
 
 
-def _qt_signal(widget: Any, signal: str) -> Any:
-    candidates: tuple[str, ...]
-    if signal == "changed":
-        candidates = QT_CHANGED
-    else:
-        candidates = QT_SIGNALS.get(signal, (signal,))
-    for candidate in candidates:
-        attribute = getattr(widget, candidate, None)
-        if attribute is not None and callable(getattr(attribute, "connect", None)):
-            return attribute
-    return None
+def _tree_connection(
+    root: Any, wire: Wire, method: Callable[..., Any], surface: Any
+) -> Callable[[], Callable[[], None]]:
+    """The connector that opens one ``@tree.<kind>("<id>").<signal>`` wire.
+
+    The widget's Qt signal name and the typed payload come from the kind's
+    declarations (decision-87: signals are declared per component type);
+    the id was checked when the surface class was defined.
+    """
+    from qgis_sdk.ui.declarative import resolve_declared
+
+    target = wire.target
+    if not isinstance(target, TreeTarget):  # pragma: no cover - guarded by p1
+        raise QgisSdkUiError(f"{wire.shown}: not a tree target")
+    tree = resolve_declared(surface, target.tree)
+    if tree is None:
+        raise QgisSdkUiError(
+            f"{wire.shown} on {type(surface).__name__}: the tree is not "
+            f"declared on {type(surface).__name__}"
+        )
+    qt_name, payload = tree_signal(target.kind, wire.signal or "")
+    slot = _payload_slot(method, payload, target.element_id)
+
+    def connect() -> Callable[[], None]:
+        widget = _tree_widget(tree, target.element_id)
+        if widget is None:
+            raise QgisSdkUiError(
+                f"{wire.shown}: {tree.path} declares no widget {target.element_id!r}"
+            )
+        signal = getattr(widget, qt_name, None)
+        if signal is None or not callable(getattr(signal, "connect", None)):
+            raise QgisSdkUiError(
+                f"{wire.shown}: {type(widget).__name__} has no signal {qt_name!r}"
+            )
+        signal.connect(slot)
+
+        def disconnect() -> None:
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):  # already gone with the widget
+                pass
+
+        return disconnect
+
+    return connect
+
+
+def _tree_widget(tree: Any, element_id: str) -> Any:
+    """The widget the tree declares under ``element_id``, mounted or fake."""
+    container = tree.widget if tree.mounted else tree.fake_tree
+    return _find_widget(container, element_id)
+
+
+def _payload_slot(
+    method: Callable[..., Any], payload: type, element_id: str
+) -> Callable[..., Any]:
+    """Call ``method`` with a fresh typed payload, or bare when it takes none."""
+    try:
+        parameters = [
+            parameter
+            for parameter in inspect.signature(method).parameters.values()
+            if parameter.kind
+            in (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            )
+        ]
+    except (TypeError, ValueError):
+        parameters = []
+    fields = getattr(payload, "__annotations__", {})
+
+    def slot(*args: Any) -> Any:
+        if not parameters:
+            return method()
+        if "value" in fields:
+            return method(payload(name=element_id, value=args[0] if args else None))
+        return method(payload(name=element_id))
+
+    return slot
 
 
 def _adapt(method: Callable[..., Any]) -> Callable[..., Any]:

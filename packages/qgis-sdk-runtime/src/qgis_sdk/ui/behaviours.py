@@ -16,7 +16,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from qgis_sdk.models import QgisSdkUiError
-from qgis_sdk.ui.wiring._connect import _find, _qt_signal
+from qgis_sdk.ui.wiring._connect import _find
 
 from .buttons import AcceptCancel
 from .feedback import JobProgress
@@ -36,9 +36,11 @@ def _connect_buttons(node, behaviour) -> list[Callable[[], None]]:
         disconnects.append(node.accepted(behaviour.accept))
         disconnects.append(node.cancelled(behaviour.cancel))
         return disconnects
-    accepted = _qt_signal(node, "accepted")
-    rejected = _qt_signal(node, "cancelled")
-    if accepted is None or rejected is None:
+    accepted = getattr(node, "accepted", None)
+    rejected = getattr(node, "rejected", None)
+    if not callable(getattr(accepted, "connect", None)) or not callable(
+        getattr(rejected, "connect", None)
+    ):
         raise QgisSdkUiError(
             f"{type(behaviour).__name__} (HasAcceptCancel): {behaviour.buttons!r} is "
             f"a {type(node).__name__}, not an AcceptCancel row or a "

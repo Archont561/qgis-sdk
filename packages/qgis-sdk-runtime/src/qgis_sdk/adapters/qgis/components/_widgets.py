@@ -43,6 +43,7 @@ from qgis_sdk.ui.components import (
     Option,
     Text,
     Toggle,
+    UITree,
 )
 from qgis_sdk.ui.containers import Group, Panel, Row, Tabs
 from qgis_sdk.ui.custom import Custom
@@ -66,6 +67,7 @@ from ._result_table_state import (
     connect,
     distance,
     layer,
+    load_ui,
     number,
     text,
     toggle,
@@ -249,6 +251,13 @@ def _custom(
     return Rendering(widget, lambda value: None)
 
 
+def _ui_tree(
+    component: UITree, parent: QWidget | None, on_change: OnChange
+) -> Rendering:
+    widget = load_ui(component.resolved_path, parent)
+    return Rendering(widget, lambda value: None)
+
+
 def _job_progress(
     component: JobProgress, parent: QWidget | None, on_change: OnChange
 ) -> Rendering:
@@ -295,6 +304,7 @@ BUILDERS: tuple[tuple[type[Component], Callable[..., Rendering]], ...] = (
     (Group, _group),
     (Tabs, _tabs),
     (Custom, _custom),
+    (UITree, _ui_tree),
     (Form, _form),
     (JobProgress, _job_progress),
     (LogView, _log_view),

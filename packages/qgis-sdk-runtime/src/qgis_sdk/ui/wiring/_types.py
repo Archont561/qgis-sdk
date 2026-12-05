@@ -1,68 +1,25 @@
-"""The wiring vocabulary: wires, descriptions, and the signal tables."""
+"""The wiring vocabulary: wires and descriptions; signals are declared per type."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from types import MappingProxyType
 from typing import Any, TypeVar
 
-from qgis_sdk.ui.components import Component
+from qgis_sdk.ui.components import Component, TreeTarget
 
-__all__ = ["ON_SIGNALS", "Wire", "WiringDescription", "shown"]
+__all__ = ["Wire", "WiringDescription", "shown"]
 
 T = TypeVar("T", bound=Callable[..., Any])
-
-#: The catalogue signals ``@on(name).<signal>`` accepts, each mapped to the
-#: component's subscription method.
-ON_SIGNALS: Mapping[str, str] = MappingProxyType(
-    {
-        "changed": "changed",
-        "clicked": "clicked",
-        "toggled": "changed",
-        "edited": "changed",
-        "accepted": "accepted",
-        "cancelled": "cancelled",
-        "finished": "finished",
-        "selected": "changed",
-    }
-)
-
-#: What ``changed`` means on a plain Qt widget: the first of these it has.
-QT_CHANGED = (
-    "valueChanged",
-    "textChanged",
-    "toggled",
-    "currentIndexChanged",
-    "currentTextChanged",
-    "dateTimeChanged",
-    "dateChanged",
-    "colorChanged",
-    "layerChanged",
-    "fieldChanged",
-    "crsChanged",
-    "fileChanged",
-    "currentChanged",
-)
-
-#: A catalogue signal on a plain Qt widget, where it is not ``changed``.
-QT_SIGNALS = {
-    "clicked": ("clicked",),
-    "toggled": ("toggled",),
-    "edited": ("textEdited", "textChanged", "valueChanged"),
-    "accepted": ("accepted",),
-    "cancelled": ("rejected",),
-    "finished": ("finished",),
-    "selected": ("itemSelectionChanged", "currentRowChanged", "currentIndexChanged"),
-}
 
 
 @dataclass(frozen=True, slots=True)
 class Wire:
     """One connection a method asked for.
 
-    ``target`` is a node name, a stream id, or - for ``@on(component)`` -
-    the component prototype declared on the surface class.
+    ``target`` is a component prototype declared on the surface class, a
+    tree target (``tree.<kind>("<id>")``), or a stream id for a
+    subscription.
 
     Attributes:
         kind: What the wire is: an event, a request or a stream.
@@ -72,7 +29,7 @@ class Wire:
     """
 
     kind: str  # "on" | "subscribe"
-    target: str | Component
+    target: str | Component | TreeTarget
     signal: str | None = None
     request: Mapping[str, object] = field(default_factory=dict)
 
@@ -95,12 +52,14 @@ class WiringDescription:
     wires: tuple[Wire, ...]
 
 
-def shown(target: str | Component) -> str:
-    """How a wire target reads in a message.
+def shown(target: str | Component | TreeTarget) -> str:
+    """How a wire target reads in a message: the name, kind and id, or the attribute.
 
     Args:
-        target: The node name or component to render.
+        target: The node name, component or tree target to render.
     """
     if isinstance(target, str):
         return repr(target)
+    if isinstance(target, TreeTarget):
+        return target.shown
     return target._name or f"<unnamed {type(target).__name__}>"

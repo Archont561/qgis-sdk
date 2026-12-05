@@ -77,8 +77,17 @@ class Signal(Generic[_PayloadT]):
     def _mark(self, handler: Callable[..., Any]) -> None:
         """Record the declared wire on ``handler`` for the surface's wire pass."""
         from qgis_sdk.declarations import attach_describe
+        from qgis_sdk.ui.components._tree import _check_payload_annotation
         from qgis_sdk.ui.wiring._types import Wire
 
+        owner_name = (
+            self._owner.name
+            if getattr(self._owner, "named", False)
+            else type(self._owner).__name__
+        )
+        _check_payload_annotation(
+            handler, self.payload_type, f"{owner_name}.{self.name}"
+        )
         attach_describe(handler)
         wires = list(getattr(handler, WIRES_ATTRIBUTE, ()))
         wires.append(Wire("on", self._owner, self.name))

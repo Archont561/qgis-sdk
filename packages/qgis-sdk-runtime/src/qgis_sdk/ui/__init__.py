@@ -30,6 +30,7 @@ from .components import (
     Option,
     Text,
     Toggle,
+    UITree,
 )
 from .containers import Group, Panel, Row, Tabs
 from .custom import Custom
@@ -54,9 +55,8 @@ from .surfaces import (
     is_dock,
     is_surface_class,
     is_widget_surface,
-    load_ui,
 )
-from .wiring import on, subscribe, wire_surface, wires_of
+from .wiring import subscribe, wire_surface, wires_of
 
 __all__ = [
     "DOCK_AREAS",
@@ -97,6 +97,7 @@ __all__ = [
     "Tabs",
     "Text",
     "Toggle",
+    "UITree",
     "ViewActions",
     "ViewStreams",
     "ViewSubscription",
@@ -109,8 +110,6 @@ __all__ = [
     "is_dock",
     "is_surface_class",
     "is_widget_surface",
-    "load_ui",
-    "on",
     "schema_fields",
     "snapshot_names",
     "subscribe",
