@@ -178,18 +178,10 @@ def _derived_identity(
     target: Any, id: str | None, title: str | None
 ) -> tuple[str, str]:
     """The id and title ``@algorithm`` records, from the name when absent."""
-    name = getattr(target, "__name__", None)
+    name = target.__name__
     if id is None:
-        if not isinstance(name, str):
-            raise QgisSdkDeclarationError(
-                "cannot derive an id without a name; pass id= explicitly"
-            )
         id = derive_id(name)
     if title is None:
-        if not isinstance(name, str):
-            raise QgisSdkDeclarationError(
-                f"{id}: cannot derive a title without a name; pass title= explicitly"
-            )
         title = derive_title(name)
     return id, title
 
@@ -291,14 +283,9 @@ def _algorithm_result(hints: dict[str, Any], path: str) -> tuple[type, str | Non
 
     The return type is a required output Schema subclass, so a missing result
     type is refused. The host publishes one output: the Schema's first field
-    whose type names an output kind - unless the Schema itself is a declared
-    output (the migrated contract models are), in which case the result is
-    published directly.
+    whose type names an output kind.
     """
     result_type = _result_type(hints, path)
-    direct = output_kind_for(result_type)
-    if direct is not None:
-        return result_type, None, direct.name
     primary, kind_name = _result_field(result_type, path)
     return result_type, primary, kind_name
 
