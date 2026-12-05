@@ -33,3 +33,16 @@ Feature: Placement is standalone metadata the application resolves at constructi
     Given a surface class carrying a menu declaration
     When the application registers that surface
     Then the registration is refused naming the surface
+
+  Scenario: A placement click dispatches the trigger through the bus
+    Given a running application with a placed action and a trigger subscriber
+    When the host clicks the placed action's entry
+    Then the placed action ran
+    And the trigger subscriber observed the dispatch
+
+  Scenario: An action that opens a window opens it on any trigger
+    Given a running application whose placed action opens a window through ctx.ui
+    When the host clicks the placed action's entry
+    Then the window opened once
+    When the action's trigger is emitted directly
+    Then the window opened twice

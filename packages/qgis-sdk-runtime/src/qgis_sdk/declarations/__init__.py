@@ -51,7 +51,6 @@ from qgis_sdk.declarations._plugin import (
     bindings_of,
     event_parameter,
     refuse_bindings,
-    validate_event_subscriptions,
     validate_plugin_bindings,
 )
 from qgis_sdk.declarations._schema import (
@@ -68,6 +67,7 @@ from qgis_sdk.declarations._schemas import (
     resolve_kind,
     schema_for,
 )
+from qgis_sdk.declarations._triggers import validate_event_subscriptions
 
 __all__ = [
     "BINDINGS_ATTRIBUTE",

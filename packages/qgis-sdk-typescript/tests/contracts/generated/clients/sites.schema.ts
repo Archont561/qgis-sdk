@@ -342,7 +342,32 @@ const schema: BridgeSchema<Operations, Streams> = defineBridgeSchema<Operations,
 			}
 		}
 	],
-	"events": []
+	"events": [
+		{
+			"id": "sites.details",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "sites.refresh",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "sites.summary",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		}
+	]
 });
 
 export default schema;

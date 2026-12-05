@@ -87,7 +87,7 @@ class SelectionChanged(Schema):
 @menu("View")
 @toolbar(icon="refresh.png")
 @shortcut("Ctrl+R")
-def refresh_results(ctx: PluginContext, event: SelectionChanged) -> Results: ...
+def refresh_results(ctx: PluginContext, event: SelectionChanged | None = None) -> Results: ...
 
 class BufferDialog(Dialog): ...          # a surface: nothing about it is an action
 

@@ -309,14 +309,28 @@ def describe_application(described_app: QgisSdkPlugin) -> object:
 
 @then("the description carries the subscribed event's payload schema")
 def description_carries_event(description: object) -> None:
-    (subscribed,) = description.events
-    assert subscribed.id == "selection_changed"
+    subscribed = next(
+        item for item in description.events if item.id == "selection_changed"
+    )
     assert "layer_id" in subscribed.payload["properties"]
 
 
 @then("the unsubscribed event is absent")
 def unsubscribed_absent(description: object) -> None:
-    assert [item.id for item in description.events] == ["selection_changed"]
+    assert [item.id for item in description.events] == [
+        "selection_changed",
+        "watch_only",  # the action's auto-derived trigger (decision-87)
+    ]
+
+
+@then("the action's auto-derived trigger appears as an event")
+def trigger_appears(description: object) -> None:
+    trigger = next(item for item in description.events if item.id == "watch_only")
+    assert trigger.payload == {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    }
 
 
 @when("an action stacks a subscription on a plain class", target_fixture="outcome")
@@ -339,3 +353,157 @@ def on_plain_class() -> str:
 def on_refused(outcome: str) -> None:
     assert outcome.startswith("refused:")
     assert "@event" in outcome
+
+
+# -- auto-derived triggers (decision-87 AC12) ---------------------------------
+
+
+@given("an application with one plain action", target_fixture="described_app")
+def plain_action_app() -> QgisSdkPlugin:
+    @action(id="refresh_results", title="Refresh results")
+    def refresh_results(ctx: PluginContext) -> None:
+        return None
+
+    return QgisSdkPlugin(
+        id="events.trigger", title="Trigger", actions=[refresh_results]
+    )
+
+
+@then("the description carries an event with the action's id")
+def trigger_event_present(description: object) -> None:
+    trigger = next(
+        (item for item in description.events if item.id == "refresh_results"), None
+    )
+    assert trigger is not None, [item.id for item in description.events]
+
+
+@then("that event's payload is empty")
+def trigger_payload_empty(description: object) -> None:
+    trigger = next(item for item in description.events if item.id == "refresh_results")
+    assert trigger.payload == {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    }
+
+
+@given(
+    "a running application whose action records what it receives",
+    target_fixture="recording",
+)
+def running_recorder(scope_resource: ResourceScope) -> Iterator[Harness]:
+    received: list[Any] = []
+    selection_changed = _selection_changed()
+
+    @action(id="record", title="Record")
+    def record(ctx: PluginContext, event: selection_changed | None = None) -> None:
+        received.append(event)
+
+    app = QgisSdkPlugin(id="events.recording", title="Recording", actions=[record])
+    harness = _start(app, scope_resource, _selection_changed())
+    harness.received = received  # type: ignore[attr-defined]
+    harness.trigger_function = record  # type: ignore[attr-defined]
+    yield harness
+    harness.runtime.unload()
+
+
+@when("the context emits the action's trigger", target_fixture="outcome")
+def emit_own_trigger(recording: Harness) -> str:
+    trigger = recording.trigger_function.trigger  # type: ignore[attr-defined]
+    try:
+        recording.context.emit(trigger())
+    except BaseException as error:  # noqa: BLE001 - the step reports it
+        return f"refused: {type(error).__name__}: {error}"
+    return "emitted"
+
+
+@then("the action ran with no payload")
+def ran_with_no_payload(recording: Harness) -> None:
+    assert recording.received == [None]  # type: ignore[attr-defined]
+
+
+@given(
+    "a running application whose second action subscribes to the first's trigger",
+    target_fixture="sequencing",
+)
+def running_sequencing(scope_resource: ResourceScope) -> Iterator[Harness]:
+    order: list[str] = []
+
+    @action(id="first", title="First")
+    def first(ctx: PluginContext) -> None:
+        order.append("first")
+
+    @on(first.trigger)
+    @action(id="second", title="Second")
+    def second(ctx: PluginContext) -> None:
+        order.append("second")
+
+    app = QgisSdkPlugin(id="events.sequence", title="Sequence", actions=[first, second])
+    harness = _start(app, scope_resource, _selection_changed())
+    harness.order = order  # type: ignore[attr-defined]
+    harness.trigger_function = first  # type: ignore[attr-defined]
+    yield harness
+    harness.runtime.unload()
+
+
+@when("the context emits the first action's trigger", target_fixture="outcome")
+def emit_first_trigger(sequencing: Harness) -> str:
+    trigger = sequencing.trigger_function.trigger  # type: ignore[attr-defined]
+    try:
+        sequencing.context.emit(trigger())
+    except BaseException as error:  # noqa: BLE001 - the step reports it
+        return f"refused: {type(error).__name__}: {error}"
+    return "emitted"
+
+
+@then("the owner ran before the subscriber")
+def owner_before_subscriber(sequencing: Harness) -> None:
+    assert sequencing.order == ["first", "second"]  # type: ignore[attr-defined]
+
+
+@when("an action stacks a subscription on its own trigger", target_fixture="outcome")
+def subscribe_own_trigger() -> str:
+    @action(id="solo", title="Solo")
+    def solo(ctx: PluginContext) -> None:
+        return None
+
+    try:
+        on(solo.trigger)(solo)
+        QgisSdkPlugin(id="events.solo", title="Solo", actions=[solo])
+    except QgisSdkDeclarationError as error:
+        return f"refused: {error}"
+    return "constructed"
+
+
+@then("the construction is refused naming the implicit subscription")
+def own_trigger_refused(outcome: str) -> None:
+    assert outcome.startswith("refused:")
+    assert "implicitly subscribed" in outcome
+
+
+@when("a placed action declares a required event parameter", target_fixture="outcome")
+def placed_required_event() -> str:
+    from qgis_sdk.bindings import menu
+    from qgis_sdk.declarations import Schema as _Schema
+
+    @event(id="changed")
+    class Changed(_Schema):
+        note: str
+
+    @menu("Vector")
+    @action(id="placed_bad", title="Placed bad")
+    def placed_bad(ctx: PluginContext, event: Changed) -> None:
+        return None
+
+    try:
+        QgisSdkPlugin(id="events.placed", title="Placed", actions=[placed_bad])
+    except QgisSdkDeclarationError as error:
+        return f"refused: {error}"
+    return "constructed"
+
+
+@then("the construction is refused naming the optional rule")
+def optional_rule_refused(outcome: str) -> None:
+    assert outcome.startswith("refused:")
+    assert "must be optional" in outcome
+    assert "None = None" in outcome

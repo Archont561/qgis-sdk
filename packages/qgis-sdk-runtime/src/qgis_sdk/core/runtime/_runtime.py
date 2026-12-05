@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING
 from qgis_sdk.core.contexts import PluginContext
 from qgis_sdk.core.scope import QuiesceOutcome
 from qgis_sdk.declarations import PluginDescription, QgisSdkDeclarationError
-from qgis_sdk.declarations._describe import describe_plugin
+from qgis_sdk.declarations._describe import describe_lowered_plugin
 from qgis_sdk.models import QgisSdkScopeClosedError
 from qgis_sdk.services import ProviderRegistration
 
-from ._events import attach_event_dispatch
+from ._events import TriggerEmitMixin, attach_event_dispatch
 from ._providers import declared_providers, job_registry
 from ._state import PluginRuntimeState, QgisSdkPluginLifecycleError
 
@@ -58,7 +58,7 @@ class _PluginRuntimeMixin1:
         self._plugin_class = plugin_class
         self._context = context
         self._instance_factory = instance_factory
-        self._description = describe_plugin(plugin_class)
+        self._description = describe_lowered_plugin(plugin_class)
         self._providers = declared_providers(plugin_class)
         # The registry is validated here, when the runtime is built, so a bad
         # name or an undeclared function is refused at startup rather than on
@@ -161,7 +161,7 @@ class _PluginRuntimeMixin1:
         )
 
 
-class _PluginRuntimeMixin2:
+class _PluginRuntimeMixin2(TriggerEmitMixin):
     def start(self) -> object:
         """Construct and bind the plugin once, or raise a typed lifecycle error."""
         if self._state is not PluginRuntimeState.NEW:

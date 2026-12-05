@@ -622,7 +622,72 @@ const schema: BridgeSchema<Operations, Streams> = defineBridgeSchema<Operations,
 		}
 	],
 	"streams": [],
-	"events": []
+	"events": [
+		{
+			"id": "buffer",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "choose_export_directory",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "export_layer",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "export_layout",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "open_elevation",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "open_fixture",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "sample_elevation",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		},
+		{
+			"id": "selected_features",
+			"payload": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			}
+		}
+	]
 });
 
 export default schema;

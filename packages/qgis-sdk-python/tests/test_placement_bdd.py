@@ -1,12 +1,23 @@
 """Placement resolution: ``@menu``/``@toolbar``/``@shortcut`` on listed actions."""
 
+from collections.abc import Iterator
+
 import pytest
 from pytest_bdd import given, scenarios, then, when
 from qgis_sdk import QgisSdkPlugin, menu, shortcut, toolbar
+from qgis_sdk.core import PluginContext, PluginRuntime, ResourceScope
 from qgis_sdk.declarations import QgisSdkDeclarationError
-from qgis_sdk.declarations._plugin import action
+from qgis_sdk.declarations._plugin import action, on
 
 scenarios("features/placement.feature")
+
+
+@pytest.fixture
+def scope() -> Iterator[ResourceScope]:
+    """A resource scope the running scenarios start and close."""
+    resource = ResourceScope()
+    yield resource
+    resource.close()
 
 
 @given(
@@ -179,3 +190,138 @@ def register_surface(placed_surface: type) -> str:
 def surface_refused(surface_refusal: str) -> None:
     assert surface_refusal.startswith("refused:")
     assert "Panel" in surface_refusal
+
+
+# -- the click runs through the event bus (decision-87 AC12) -------------------
+
+
+def _click(app: QgisSdkPlugin, runtime: PluginRuntime, entry_id: str) -> None:
+    """Run the host's click path over ``entry_id`` without Qt."""
+    from pathlib import Path
+
+    from qgis_sdk.adapters.surfaces._bindings import DesktopBindings
+    from qgis_sdk.adapters.surfaces._host import SurfaceHost
+    from qgis_sdk.bindings import describe_bindings
+
+    bindings = describe_bindings(app)
+    surfaces = SurfaceHost(None, plugin_id=app.id, title="Placement", bindings=bindings)
+    desktop = DesktopBindings(
+        None,
+        plugin_id=app.id,
+        title="Placement",
+        bindings=bindings,
+        surfaces=surfaces,
+        package_directory=Path(),
+    )
+    desktop.install(runtime)
+    entry = next(item for item in bindings.entries if item.id == entry_id)
+    desktop.trigger(entry)
+
+
+class _BareNotes:
+    """The bare notifications a context without a host needs."""
+
+    def info(self, message: str) -> None:
+        """Swallow the message; the scenario does not assert on it."""
+
+
+@given(
+    "a running application with a placed action and a trigger subscriber",
+    target_fixture="harness",
+)
+def running_click(scope: ResourceScope) -> Iterator[dict]:
+    order: list[str] = []
+
+    @menu("Vector")
+    @action(id="refresh_results", title="Refresh results")
+    def refresh_results(ctx: PluginContext) -> None:
+        order.append("clicked")
+
+    @on(refresh_results.trigger)
+    @action(id="after_refresh", title="After refresh")
+    def after_refresh(ctx: PluginContext) -> None:
+        order.append("subscriber")
+
+    app = QgisSdkPlugin(
+        id="placement.click", title="Click", actions=[refresh_results, after_refresh]
+    )
+    context = PluginContext(_BareNotes(), scope)
+    runtime = PluginRuntime(app, context)
+    runtime.start()
+    yield {"app": app, "runtime": runtime, "order": order, "context": context}
+    runtime.unload()
+
+
+@when("the host clicks the placed action's entry", target_fixture="click_outcome")
+def host_clicks(harness: dict) -> str:
+    target = harness.get("entry_id", "refresh_results")
+    try:
+        _click(harness["app"], harness["runtime"], target)
+    except BaseException as error:  # noqa: BLE001 - the step reports it
+        return f"refused: {type(error).__name__}: {error}"
+    return "clicked"
+
+
+@then("the placed action ran")
+def placed_ran(harness: dict) -> None:
+    assert harness["order"][0] == "clicked"
+
+
+@then("the trigger subscriber observed the dispatch")
+def subscriber_observed(harness: dict) -> None:
+    assert harness["order"] == ["clicked", "subscriber"]
+
+
+@given(
+    "a running application whose placed action opens a window through ctx.ui",
+    target_fixture="harness",
+)
+def running_show(scope: ResourceScope) -> Iterator[dict]:
+    opened: list[object] = []
+
+    class Window:
+        """The surface the action shows; the fake ui records it."""
+
+    class FakeUi:
+        def show(self, target: object) -> object:
+            opened.append(target)
+            return target
+
+    @menu("Vector")
+    @action(id="open_panel", title="Open panel")
+    def open_panel(ctx: PluginContext) -> None:
+        ctx.ui.show(Window)
+
+    app = QgisSdkPlugin(id="placement.show", title="Show", actions=[open_panel])
+    context = PluginContext(_BareNotes(), scope).with_services(ui=FakeUi())
+    runtime = PluginRuntime(app, context)
+    runtime.start()
+    yield {
+        "app": app,
+        "runtime": runtime,
+        "opened": opened,
+        "function": open_panel,
+        "context": context,
+        "entry_id": "open_panel",
+    }
+    runtime.unload()
+
+
+@then("the window opened once")
+def opened_once(harness: dict, click_outcome: str) -> None:
+    assert click_outcome == "clicked", click_outcome
+    assert len(harness["opened"]) == 1
+
+
+@when("the action's trigger is emitted directly", target_fixture="emit_outcome")
+def emit_directly(harness: dict) -> str:
+    try:
+        harness["context"].emit(harness["function"].trigger())
+    except BaseException as error:  # noqa: BLE001 - the step reports it
+        return f"refused: {type(error).__name__}: {error}"
+    return "emitted"
+
+
+@then("the window opened twice")
+def opened_twice(harness: dict) -> None:
+    assert len(harness["opened"]) == 2

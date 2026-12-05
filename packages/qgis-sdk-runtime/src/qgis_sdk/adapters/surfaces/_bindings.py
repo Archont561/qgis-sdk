@@ -161,13 +161,25 @@ class DesktopBindings:
             self._warn(message)
             raise QgisSdkUiError(message)
         try:
-            result = runtime.actions[entry.id]()
-        except QgisSdkError as error:
-            self._warn(str(error))
-            raise
+            result = runtime.emit_trigger(entry.id)
+        except BaseException as error:  # noqa: BLE001 - re-raised below
+            raise self._click_failure(error) from None
         if _is_job_handle(result):
             self._report_job(entry, result)
         return result
+
+    def _click_failure(self, error: BaseException) -> BaseException:
+        """The error a click re-raises, after the message bar hears it.
+
+        The bus wraps subscriber failures for ctx.emit; a lone plugin error
+        still reports by name and re-raises as itself, the way a click did
+        before it dispatched (decision-87).
+        """
+        if isinstance(error, ExceptionGroup) and len(error.exceptions) == 1:
+            error = error.exceptions[0]
+        if isinstance(error, QgisSdkError):
+            self._warn(str(error))
+        return error
 
     def _warn(self, message: str) -> None:
         if self._iface is None:

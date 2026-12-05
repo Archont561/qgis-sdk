@@ -29,6 +29,7 @@ from qgis_sdk.declarations._schemas import (
     require_self_first,
     resolve_hints,
 )
+from qgis_sdk.declarations._triggers import TRIGGER_PROPERTY
 
 
 class _CcState:
@@ -293,22 +294,47 @@ def declared_events(cls: type) -> tuple[EventDescription, ...]:
 
     Only subscriptions carried by the class's own action members appear:
     a declared event nobody subscribes to never reaches the description
-    (decision-87), so the constructor stays without an events list.
+    (decision-87), so the constructor stays without an events list. Each
+    action's auto-derived trigger appears beside them over an empty
+    payload - its id derived from the action id - like any other event.
     """
     collected: dict[str, EventDescription] = {}
-    for member in vars(cls).values():
+    classes: dict[str, type] = {}
+    for name, member in vars(cls).items():
         if isinstance(member, staticmethod):
             member = member.__func__
         if not callable(member):
             continue
         for event_class in getattr(member, ON_ATTRIBUTE, ()):
-            declared = getattr(event_class, EVENT_ATTRIBUTE, None)
-            if declared is None or declared.id in collected:
-                continue
-            collected[declared.id] = EventDescription(
-                id=declared.id, payload=_event_payload(event_class)
-            )
+            _collect_event(collected, classes, event_class, name)
+        trigger = getattr(member, TRIGGER_PROPERTY, None)
+        if trigger is not None:
+            _collect_event(collected, classes, trigger, name)
     return tuple(collected[key] for key in sorted(collected))
+
+
+def _collect_event(
+    collected: dict[str, EventDescription],
+    classes: dict[str, type],
+    event_class: type,
+    site: str,
+) -> None:
+    """Add one event class under its id, or refuse a colliding id."""
+    declared = getattr(event_class, EVENT_ATTRIBUTE, None)
+    if declared is None:
+        return
+    known = classes.get(declared.id)
+    if known is None:
+        classes[declared.id] = event_class
+        collected[declared.id] = EventDescription(
+            id=declared.id, payload=_event_payload(event_class)
+        )
+    elif known is not event_class:
+        raise QgisSdkDeclarationError(
+            f"{site}: event id {declared.id!r} is declared by two "
+            "different classes - a trigger collides with a payload "
+            "event (decision-87)"
+        )
 
 
 def _event_payload(event_class: type) -> dict[str, Any]:

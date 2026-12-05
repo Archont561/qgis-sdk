@@ -15,16 +15,19 @@ from qgis_sdk.declarations import (
 from qgis_sdk.declarations._describe import describe_lowered_plugin
 from qgis_sdk.declarations._plugin import plugin
 
-from ._placement import refuse_stray_placement, resolve_placed_actions
+from ._lowering import lowered_handler, validate_handler
+from ._placement import (
+    refuse_required_event_with_placement,
+    refuse_stray_placement,
+    resolve_placed_actions,
+)
 from ._plugin import (
     ActionRegistry,
     S,
     collect_declared_actions,
     collect_declared_providers,
     initial_plugin_fields,
-    lowered_handler,
     register_declared_job,
-    validate_handler,
     validate_metadata,
 )
 
@@ -223,6 +226,7 @@ def _start_declarations(
     if providers is not None:
         collect_declared_providers(self, providers)
     refuse_stray_placement(module, self._actions)
+    refuse_required_event_with_placement(self._actions)
 
 
 def _declaring_module() -> str | None:
