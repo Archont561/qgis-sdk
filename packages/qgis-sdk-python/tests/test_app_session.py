@@ -264,7 +264,7 @@ def test_a_job_that_finishes_inside_the_grace_window_is_drained_not_abandoned() 
     backend = FakeAppBackend()
     session = start(backend, grace=5.0)
     service = session.runtime.jobs
-    handle = service.slow.delay(value=1)
+    handle = service.slow.delay(input=ValueInput(value=1))
 
     def finish_while_waiting(_seconds: float) -> None:
         backend.workers.run_all()
@@ -290,7 +290,7 @@ def test_a_job_still_running_at_the_deadline_is_named_and_settled_cancelled() ->
         pause=lambda seconds: clock.__setitem__("now", clock["now"] + seconds),
     )
     session.start()
-    handle = session.runtime.jobs.slow.delay(value=1)
+    handle = session.runtime.jobs.slow.delay(input=ValueInput(value=1))
 
     report = session.stop()
 
@@ -385,7 +385,7 @@ def test_a_worker_pool_is_what_runs_a_job() -> None:
     session = start(backend)
     assert isinstance(backend.workers, FakeWorkers)
 
-    handle = session.runtime.jobs.slow.delay(value=7)
+    handle = session.runtime.jobs.slow.delay(input=ValueInput(value=7))
     session.runtime.jobs.tick()
     backend.workers.run_all()
     session.runtime.jobs.tick()

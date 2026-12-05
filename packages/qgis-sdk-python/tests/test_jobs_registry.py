@@ -2,7 +2,7 @@
 
 Decision-65 §2 replaced "pass the function" with "name the job": a plugin
 declares ``jobs = {"add": add}`` or ``jobs = (add, count_features)``, and an
-action writes ``ctx.jobs.add.delay(left=1, right=2)``. This file pins the
+action writes ``ctx.jobs.add.delay(input=LeftRightInput(left=1, right=2))``. This file pins the
 declaration half - names, derived names, refusals, and the fact that a
 submission is a dictionary read - with scripted workers, so nothing here needs
 QGIS and every rule is deterministic.
@@ -243,7 +243,7 @@ def test_an_unknown_name_lists_what_the_plugin_declares(jobs: Jobs) -> None:
 def test_a_submission_by_name_validates_inputs_and_delivers_the_result(
     service: JobService, workers: FakeWorkers, jobs: Jobs
 ) -> None:
-    handle = jobs.add.delay(left=2, right=3)
+    handle = jobs.add.delay(input=LeftRightInput(left=2, right=3))
 
     assert isinstance(handle, JobHandle)
     assert handle.status is JobStatus.QUEUED
@@ -255,13 +255,15 @@ def test_a_submission_by_name_validates_inputs_and_delivers_the_result(
 
 
 def test_bad_inputs_are_refused_by_name_before_anything_is_queued(jobs: Jobs) -> None:
-    from qgis_sdk.models import QgisSdkJobRejectedError
+    from qgis_sdk.declarations import QgisSdkDeclarationError
 
-    with pytest.raises(QgisSdkJobRejectedError) as raised:
-        jobs.add.delay(left=1)
+    # decision-22's strict request rule lives on the contract: the input
+    # Schema refuses the incomplete value before submission sees it.
+    with pytest.raises(QgisSdkDeclarationError) as raised:
+        LeftRightInput(left=1)
 
-    assert raised.value.job_id == "reg.add"
-    assert "missing right" in " ".join(raised.value.problems)
+    assert "missing field(s): right" in str(raised.value)
+    assert jobs.active == ()
 
 
 def test_the_registry_never_reaches_for_a_module_during_submission(
@@ -273,7 +275,7 @@ def test_the_registry_never_reaches_for_a_module_during_submission(
         raise AssertionError("submission described a declaration again")
 
     monkeypatch.setattr("qgis_sdk.jobs._registry.describe_job", refuse)
-    handle = jobs.add.delay(left=1, right=1)
+    handle = jobs.add.delay(input=LeftRightInput(left=1, right=1))
     finish(service, workers)
 
     assert handle.result == Total(total=2)
@@ -282,7 +284,7 @@ def test_the_registry_never_reaches_for_a_module_during_submission(
 def test_the_facade_reports_what_is_declared_and_what_is_running(
     service: JobService, workers: FakeWorkers, jobs: Jobs, scope: ResourceScope
 ) -> None:
-    handle = jobs.add.delay(left=1, right=2)
+    handle = jobs.add.delay(input=LeftRightInput(left=1, right=2))
 
     assert jobs.scope is scope
     assert jobs.active == (handle,)
@@ -309,8 +311,8 @@ def test_the_facade_reports_what_is_declared_and_what_is_running(
 def test_a_named_job_can_be_ordered_behind_another(
     service: JobService, workers: FakeWorkers, jobs: Jobs
 ) -> None:
-    first = jobs.add.delay(left=1, right=1)
-    second = jobs.after(first).add.delay(left=10, right=10)
+    first = jobs.add.delay(input=LeftRightInput(left=1, right=1))
+    second = jobs.after(first).add.delay(input=LeftRightInput(left=10, right=10))
 
     assert second.description.id == "reg.add"
     service.tick()
@@ -333,7 +335,7 @@ def test_after_refuses_anything_that_is_not_a_handle(jobs: Jobs) -> None:
 def test_the_ordered_view_reads_like_the_registry(
     service: JobService, workers: FakeWorkers, jobs: Jobs
 ) -> None:
-    first = jobs.add.delay(left=1, right=1)
+    first = jobs.add.delay(input=LeftRightInput(left=1, right=1))
     ordered = jobs.after(first)
 
     assert ordered.names == ("add", "count")
@@ -351,7 +353,7 @@ def test_watch_subscribes_the_four_events_to_one_owner(
     service: JobService, workers: FakeWorkers, jobs: Jobs
 ) -> None:
     seen: list[tuple[str, object]] = []
-    handle = jobs.add.delay(left=1, right=2)
+    handle = jobs.add.delay(input=LeftRightInput(left=1, right=2))
     jobs.watch(
         handle,
         on_progress=lambda fraction: seen.append(("progress", fraction)),
@@ -369,7 +371,7 @@ def test_watch_subscribes_the_four_events_to_one_owner(
 def test_watching_a_settled_handle_replays_once(
     service: JobService, jobs: Jobs
 ) -> None:
-    handle = jobs.add.delay(left=1, right=1)
+    handle = jobs.add.delay(input=LeftRightInput(left=1, right=1))
     handle.cancel()  # before any worker saw it: settled as cancelled
     service.tick()
     assert handle.status is JobStatus.CANCELLED

@@ -117,7 +117,9 @@ class _JobLifetimesMixin1:
         service = self.view_jobs if view_owned else self.jobs
         owner = self.view_scope if view_owned else self.plugin_scope
         reenter = self.jobs.tick if reenters else None
-        handle = service.bind(sync_echo).delay(value=value, reenter=reenters)
+        handle = service.bind(sync_echo).delay(
+            input=SyncInput(value=value, reenter=reenters)
+        )
         self.tracked.append(_Tracked(handle, owner, value, reenter=reenter))
         if listened and not self.listener_scope.closed:
             handle.on_success(lambda result: None, owner=self.listener_scope)

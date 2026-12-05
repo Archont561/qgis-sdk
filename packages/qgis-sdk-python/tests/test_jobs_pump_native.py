@@ -49,7 +49,7 @@ def _cc_test_a_started_p_p2(_s):
 
     @_s.software.action(id="read", title="Read")
     def read_action(ctx: PluginContext, value: int) -> JobHandle:
-        return ctx.jobs.read.delay(value=value)
+        return ctx.jobs.read.delay(input=ValueInput(value=value))
 
     _s.read_action = read_action
 
@@ -161,7 +161,7 @@ def test_the_pump_ticks_the_service_from_a_timer(app, service: JobService) -> No
         pump.start()
         assert pump.running is True
 
-        handle = service.read.delay(value=11)
+        handle = service.read.delay(input=ValueInput(value=11))
         handle.on_success(seen.append)
 
         spin(app, lambda: handle.status.settled)
@@ -187,7 +187,7 @@ def test_nothing_reaches_the_task_manager_until_something_ticks(
     app, service: JobService, workers: QgsTaskWorkers
 ) -> None:
     pump = QgsJobPump(service)  # built, never started
-    handle = service.read.delay(value=12)
+    handle = service.read.delay(input=ValueInput(value=12))
 
     assert workers.submitted == 0
     pump.tick()

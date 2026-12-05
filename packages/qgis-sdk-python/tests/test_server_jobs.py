@@ -179,7 +179,7 @@ def test_the_request_scope_owns_what_a_hook_submits(service: JobService) -> None
         ctx: ServerContext, request: ServerRequest, response: ServerResponse
     ) -> None:
         submitted.contexts.append(ctx)
-        submitted.handles.append(ctx.jobs.add.delay(a=1, b=2))
+        submitted.handles.append(ctx.jobs.add.delay(input=SumInput(a=1, b=2)))
 
     scope = ResourceScope()
     host_for(ServerHooks((submit,)), service, FakeServerInterface()).handle(
@@ -205,7 +205,7 @@ def test_the_response_abandons_a_request_job_without_pretending_it_finished(
     def submit(
         ctx: ServerContext, request: ServerRequest, response: ServerResponse
     ) -> None:
-        handle = ctx.jobs.add.delay(a=1, b=2)
+        handle = ctx.jobs.add.delay(input=SumInput(a=1, b=2))
         recorder.subscribe_all(handle)
         submitted.handles.append(handle)
 
@@ -234,7 +234,7 @@ def test_an_abandoned_job_leaves_the_plugin_scheduler(service: JobService) -> No
     def submit(
         ctx: ServerContext, request: ServerRequest, response: ServerResponse
     ) -> None:
-        submitted.handles.append(ctx.jobs.add.delay(a=1, b=2))
+        submitted.handles.append(ctx.jobs.add.delay(input=SumInput(a=1, b=2)))
 
     scope = ResourceScope()
     host = host_for(ServerHooks((submit,)), service, FakeServerInterface())
@@ -260,7 +260,7 @@ def test_a_plugin_owned_job_outlives_the_request(
     def submit(
         ctx: ServerContext, request: ServerRequest, response: ServerResponse
     ) -> None:
-        handle = ctx.jobs.plugin.add.delay(a=2, b=3)
+        handle = ctx.jobs.plugin.add.delay(input=SumInput(a=2, b=3))
         recorder.subscribe_all(handle)
         submitted.handles.append(handle)
 
@@ -287,7 +287,7 @@ def test_the_host_ticks_the_service_when_a_request_starts(
     def submit(
         ctx: ServerContext, request: ServerRequest, response: ServerResponse
     ) -> None:
-        submitted.handles.append(ctx.jobs.plugin.add.delay(a=1, b=1))
+        submitted.handles.append(ctx.jobs.plugin.add.delay(input=SumInput(a=1, b=1)))
 
     host = host_for(ServerHooks((submit,)), service, FakeServerInterface())
     first = ResourceScope()
@@ -322,7 +322,7 @@ def test_a_request_job_is_refused_once_its_request_is_over(service: JobService) 
     scope.close()
 
     with pytest.raises(QgisSdkScopeClosedError):
-        context.jobs.add.delay(a=1, b=2)
+        context.jobs.add.delay(input=SumInput(a=1, b=2))
 
 
 # -- a host without a job service ---------------------------------------------------
@@ -357,7 +357,7 @@ def test_the_scripted_interface_serves_with_a_job_service(service: JobService) -
     def submit(
         ctx: ServerContext, request: ServerRequest, response: ServerResponse
     ) -> None:
-        submitted.handles.append(ctx.jobs.add.delay(a=1, b=2))
+        submitted.handles.append(ctx.jobs.add.delay(input=SumInput(a=1, b=2)))
 
     scope = ResourceScope()
     response = FakeServerInterface().serve(

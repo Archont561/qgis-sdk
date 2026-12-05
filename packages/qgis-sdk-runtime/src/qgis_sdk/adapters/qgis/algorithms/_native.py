@@ -16,7 +16,7 @@ from pathlib import Path
 
 from qgis.core import QgsApplication
 
-from qgis_sdk.batch import batch_body, batch_items
+from qgis_sdk.batch import BatchInput, batch_body, batch_items
 from qgis_sdk.jobs import JobHandle, JobService
 from qgis_sdk.models import (
     AlgorithmInfo,
@@ -147,7 +147,9 @@ class NativeAlgorithms:
     def batch(self, runs: Sequence[AlgorithmRun | TypedRun | str]) -> JobHandle:
         """Submit the batch as one job through this backend's job service."""
         self._scope.ensure_open()
-        return self._jobs.bind(batch_body(self)).delay(runs=batch_items(runs))
+        return self._jobs.bind(batch_body(self)).delay(
+            input=BatchInput(runs=batch_items(runs))
+        )
 
     @property
     def jobs(self) -> JobService:

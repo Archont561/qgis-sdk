@@ -58,11 +58,11 @@ def build(workers: FakeWorkers) -> tuple[PluginRuntime, PluginContext]:
 
     @app.action(id="submit", title="Submit")
     def submit(ctx: PluginContext, value: int) -> JobHandle:
-        return ctx.jobs.record.delay(value=value)
+        return ctx.jobs.record.delay(input=ValueInput(value=value))
 
     @app.action(id="submit_for_plugin", title="Submit for the plugin")
     def submit_for_plugin(ctx: PluginContext, value: int) -> JobHandle:
-        return ctx.jobs.plugin.record.delay(value=value)
+        return ctx.jobs.plugin.record.delay(input=ValueInput(value=value))
 
     @app.action(id="value", title="Value")
     def value_action(ctx: PluginContext, value: int) -> int:
@@ -178,7 +178,7 @@ def test_a_decorated_job_runs_under_the_runtime(workers: FakeWorkers) -> None:
 
     @app.action(id="run", title="Run")
     def run(ctx: PluginContext, value: int) -> JobHandle:
-        return ctx.jobs.record.delay(value=value)
+        return ctx.jobs.record.delay(input=ValueInput(value=value))
 
     scope = ResourceScope()
     context = PluginContext(
@@ -369,7 +369,7 @@ def test_callbacks_a_view_subscribed_stop_on_disposal(
     jobs = context.jobs.scoped(view_scope)
     seen: list[object] = []
 
-    handle = jobs.record.delay(value=5)
+    handle = jobs.record.delay(input=ValueInput(value=5))
     jobs.watch(
         handle,
         on_success=seen.append,
@@ -393,7 +393,7 @@ def test_a_hidden_view_keeps_delivering_until_it_is_disposed(
     jobs = context.jobs.scoped(view_scope)
     seen: list[object] = []
 
-    handle = jobs.record.delay(value=6)
+    handle = jobs.record.delay(input=ValueInput(value=6))
     jobs.watch(handle, on_success=seen.append)
     settle(runtime.jobs, workers)
 
@@ -410,7 +410,7 @@ def test_plugin_owned_work_outlives_the_view_that_started_it(
     jobs = context.jobs.scoped(view_scope)
     seen: list[object] = []
 
-    handle = jobs.plugin.record.delay(value=7)
+    handle = jobs.plugin.record.delay(input=ValueInput(value=7))
     jobs.watch(handle, on_success=seen.append)
     assert handle.owner_closed is False
 

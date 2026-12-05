@@ -260,12 +260,16 @@ def _surface_round(held: Any, session: DevSession, plugin: str) -> dict[str, Any
 
 def _stuck_job(runtime: Any, gate: threading.Event) -> Any:
     """Submit a job whose worker blocks on ``gate``; a real thread, never killed."""
+    from qgis_sdk.declarations import Schema
     from qgis_sdk.jobs import JobService, job
 
+    class StuckInput(Schema):
+        value: int
+
     @job(id="exercise.stuck", title="Stuck on purpose")
-    def stuck(ctx: WorkerContext, value: int) -> int:
+    def stuck(ctx: WorkerContext, input: StuckInput) -> int:
         gate.wait()  # the whole body is the worker's; nothing interrupts it
-        return value
+        return input.value
 
     context = runtime.instance.ctx
     # The runtime's own service when the plugin declares jobs, else one over
@@ -274,7 +278,7 @@ def _stuck_job(runtime: Any, gate: threading.Event) -> Any:
     jobs = runtime.jobs
     if jobs is None:
         jobs = JobService(context.scope, workers=context.workers)
-    handle = jobs.bind(stuck).delay(value=1)
+    handle = jobs.bind(stuck).delay(input=StuckInput(value=1))
     jobs.tick()  # now suspended on the handoff
     return handle
 

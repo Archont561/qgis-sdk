@@ -237,7 +237,7 @@ class WiredPlugin:
 
     @action
     def sum_slowly(self, a: int, b: int) -> JobHandle:
-        return self.jobs.delay(slow_sum, a=a, b=b)
+        return self.jobs.delay(slow_sum, input=SumInput(a=a, b=b))
 
     @stream(events={"data": Tick})
     def ticks(self) -> Ticker:

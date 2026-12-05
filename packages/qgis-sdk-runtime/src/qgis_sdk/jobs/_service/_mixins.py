@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from qgis_sdk.core import ResourceScope
 from qgis_sdk.core.scheduling import QuiesceOutcome
+from qgis_sdk.declarations import type_name
 from qgis_sdk.jobs._attempt import (
     _NOT_THE_DRIVING_THREAD,
     _TICK_IN_PROGRESS,
@@ -26,6 +27,21 @@ from ._init_state import After, Runtime, submit_phase1
 
 if TYPE_CHECKING:
     from qgis_sdk.jobs._service._service import JobService
+
+
+def _input_problems(description: Any, input: Any) -> list[str]:
+    """Name every way the submitted input fails its contract, without the values."""
+    if not isinstance(input, description.input_type):
+        return [
+            (
+                f"input must be {type_name(description.input_type)}, "
+                f"not {type(type(input))}"
+            )
+        ]
+    return check_arguments(
+        description,
+        {name: getattr(input, name) for name in description.parameters},
+    )
 
 
 class JobServiceMixin1:
@@ -191,23 +207,23 @@ class JobServiceMixin1:
 
 
 class JobServiceMixin2:
-    def delay(self, function: Callable[..., Any], /, **arguments: Any) -> JobHandle:
-        """``bind(function).delay(**arguments)`` in one call.
+    def delay(self, function: Callable[..., Any], /, *, input: Any) -> JobHandle:
+        """``bind(function).delay(input=input)`` in one call.
 
         Args:
             function: The ``@job`` function to run.
-            arguments: The declared inputs, by name.
+            input: An instance of the job's declared input Schema.
 
         Returns:
             The handle the caller waits on and subscribes to.
         """
-        return self.bind(function).delay(**arguments)
+        return self.bind(function).delay(input=input)
 
     def after(self, *handles: JobHandle) -> After:
         """Submit work that runs only after the jobs in ``handles`` succeeded.
 
-        ``ctx.jobs.after(first).bind(second).delay(a=1)`` - or, with a declared
-        name, ``ctx.jobs.after(first).<name>.delay(a=1)``. The ordering is
+        ``ctx.jobs.after(first).bind(second).delay(input=...)`` - or, with a
+        declared name, ``ctx.jobs.after(first).<name>.delay(input=...)``. The ordering is
         enforced before the dependent body is handed to a worker, so it holds
         for every backend; a prerequisite that fails or is cancelled fails the
         dependent job with ``QgisSdkJobPrerequisiteError``.
@@ -220,10 +236,10 @@ class JobServiceMixin2:
         """
         return After(self, as_handles(handles))
 
-    def _submit(self, bound: BoundJob, arguments: dict[str, Any]) -> JobHandle:
+    def _submit(self, bound: BoundJob, input: Any) -> JobHandle:
         self._scope.ensure_open()
         description = bound.description
-        problems = check_arguments(description, arguments)
+        problems = _input_problems(description, input)
         if problems:
             raise QgisSdkJobRejectedError(description.id, problems)
         runtime = self._runtime
@@ -242,7 +258,7 @@ class JobServiceMixin2:
                     )
                 ],
             )
-        return submit_phase1(arguments, bound, description, runtime, self)
+        return submit_phase1(input, bound, description, runtime, self)
 
     # -- driving
 

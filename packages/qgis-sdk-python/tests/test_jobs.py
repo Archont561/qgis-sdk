@@ -460,8 +460,8 @@ def drive(jobs: JobService, workers: FakeWorkers) -> Callable[[], None]:
 def submit(jobs: JobService) -> Callable[[Callable[..., object]], JobHandle]:
     """Submit and stop: the body is on the worker and has not run yet."""
 
-    def start(function: Callable[..., object], /, **arguments: object) -> JobHandle:
-        handle = jobs.bind(function).delay(**arguments)
+    def start(function: Callable[..., object], input, /) -> JobHandle:
+        handle = jobs.bind(function).delay(input=input)
         jobs.tick()
         return handle
 
@@ -491,7 +491,7 @@ def test_bind_then_delay_submits_without_running_author_code(
         called.append(ctx)
         return SumResult(total=input.a)
 
-    handle = jobs.bind(spy).delay(a=1, b=2)
+    handle = jobs.bind(spy).delay(input=SumInput(a=1, b=2))
 
     assert handle.status is JobStatus.QUEUED
     assert handle.id == "demo.spy#1"
@@ -511,8 +511,8 @@ def test_each_submission_has_its_own_logical_id_and_a_first_attempt(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
     bound = jobs.bind(add)
-    first = bound.delay(a=1, b=1)
-    second = bound.delay(a=2, b=2)
+    first = bound.delay(input=SumInput(a=1, b=1))
+    second = bound.delay(input=SumInput(a=2, b=2))
 
     assert (first.id, second.id) == ("demo.sum#1", "demo.sum#2")
     assert (first.attempt, second.attempt) == (1, 1)
@@ -524,7 +524,7 @@ def test_arguments_of_the_wrong_type_are_rejected_before_anything_runs(
     jobs: JobService, workers: FakeWorkers
 ) -> None:
     with pytest.raises(QgisSdkJobRejectedError, match="a must be int") as info:
-        jobs.bind(add).delay(a="1", b=2)  # type: ignore[arg-type]
+        jobs.bind(add).delay(input=SumInput(a="1", b=2))  # type: ignore[arg-type]
     assert info.value.code == "job_rejected"
     assert info.value.job_id == "demo.sum"
     assert jobs.active == ()
@@ -538,7 +538,7 @@ def test_a_host_without_a_worker_backend_refuses_the_submission(
     jobs = JobService(plugin_scope, gui_thread=lambda: False)  # no workers
 
     with pytest.raises(QgisSdkJobRejectedError, match="no worker backend") as info:
-        jobs.bind(add).delay(a=1, b=2)
+        jobs.bind(add).delay(input=SumInput(a=1, b=2))
 
     assert "never runs on the driving thread" in str(info.value)
     assert jobs.active == ()
@@ -559,7 +559,7 @@ def test_a_result_of_the_wrong_type_fails_the_job(
     def liar(ctx: WorkerContext, input: SumInput) -> SumResult:
         return 3  # type: ignore[return-value]
 
-    handle = jobs.bind(liar).delay(a=1, b=2)
+    handle = jobs.bind(liar).delay(input=SumInput(a=1, b=2))
     drive()
 
     assert handle.status is JobStatus.FAILED
@@ -574,7 +574,7 @@ def test_a_failure_in_the_body_is_the_job_s_outcome_not_the_tick_s(
     def boom(ctx: WorkerContext, input: SumInput) -> SumResult:
         raise ValueError("no")
 
-    handle = jobs.bind(boom).delay(a=1, b=2)
+    handle = jobs.bind(boom).delay(input=SumInput(a=1, b=2))
     recorder = _Recorder()
     recorder.subscribe_all(handle)
     drive()
@@ -589,7 +589,7 @@ def test_a_failure_in_the_body_is_the_job_s_outcome_not_the_tick_s(
 def test_the_result_is_not_available_before_the_job_succeeds(
     jobs: JobService,
 ) -> None:
-    handle = jobs.bind(add).delay(a=1, b=2)
+    handle = jobs.bind(add).delay(input=SumInput(a=1, b=2))
     with pytest.raises(QgisSdkJobNotSettledError, match="queued") as info:
         _ = handle.result
     assert info.value.code == "job_not_settled"
@@ -602,7 +602,7 @@ def test_a_service_over_a_closed_scope_refuses_to_submit(
     bound = jobs.bind(add)
     plugin_scope.close()
     with pytest.raises(QgisSdkScopeClosedError):
-        bound.delay(a=1, b=2)
+        bound.delay(input=SumInput(a=1, b=2))
     with pytest.raises(QgisSdkScopeClosedError):
         jobs.bind(add)
 
@@ -613,7 +613,7 @@ def test_a_service_over_a_closed_scope_refuses_to_submit(
 def test_callbacks_fire_on_the_tick_in_order_and_each_terminal_once(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
-    handle = jobs.bind(add).delay(a=2, b=3)
+    handle = jobs.bind(add).delay(input=SumInput(a=2, b=3))
     recorder = _Recorder()
     recorder.subscribe_all(handle)
 
@@ -628,7 +628,7 @@ def test_callbacks_fire_on_the_tick_in_order_and_each_terminal_once(
 def test_a_subscription_is_disposable_and_disposal_is_idempotent(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
-    handle = jobs.bind(add).delay(a=2, b=3)
+    handle = jobs.bind(add).delay(input=SumInput(a=2, b=3))
     recorder = _Recorder()
     subscription = handle.on_success(recorder.success)
     assert subscription.active is True
@@ -643,7 +643,7 @@ def test_a_subscription_is_disposable_and_disposal_is_idempotent(
 def test_a_late_subscriber_replays_the_current_state_once(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
-    handle = jobs.bind(add).delay(a=2, b=3)
+    handle = jobs.bind(add).delay(input=SumInput(a=2, b=3))
     drive()
     assert handle.status is JobStatus.SUCCEEDED
 
@@ -670,7 +670,7 @@ def test_a_late_progress_subscriber_without_any_report_gets_nothing(
     def quiet(ctx: WorkerContext, input: SumInput) -> SumResult:
         return SumResult(total=input.a)
 
-    handle = jobs.bind(quiet).delay(a=1, b=2)
+    handle = jobs.bind(quiet).delay(input=SumInput(a=1, b=2))
     recorder = _Recorder()
     handle.on_progress(recorder.progress)
     drive()
@@ -694,7 +694,7 @@ def test_progress_reported_on_the_worker_is_delivered_on_the_tick(
         return SumResult(total=input.a)
 
     recorder = _Recorder()
-    handle = jobs.bind(worker_progress).delay(a=7, b=0)
+    handle = jobs.bind(worker_progress).delay(input=SumInput(a=7, b=0))
     handle.on_progress(recorder.progress)
     jobs.tick()
     assert handle.status is JobStatus.RUNNING
@@ -719,7 +719,7 @@ def test_a_progress_fraction_outside_the_unit_interval_is_refused(
         ctx.progress.report(1.5)
         return SumResult(total=0)
 
-    handle = jobs.bind(overflow).delay(a=0, b=0)
+    handle = jobs.bind(overflow).delay(input=SumInput(a=0, b=0))
     drive()
     assert handle.status is JobStatus.FAILED
     assert isinstance(handle.error, ValueError)
@@ -728,7 +728,7 @@ def test_a_progress_fraction_outside_the_unit_interval_is_refused(
 def test_a_failing_callback_is_detached_and_reported_not_raised(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
-    handle = jobs.bind(add).delay(a=2, b=3)
+    handle = jobs.bind(add).delay(input=SumInput(a=2, b=3))
     recorder = _Recorder()
 
     def explode(result: object) -> None:
@@ -754,7 +754,7 @@ def test_a_fault_hook_hears_about_failing_callbacks(
     jobs = JobService(
         plugin_scope, workers=workers, on_fault=heard.append, gui_thread=lambda: False
     )
-    handle = jobs.bind(add).delay(a=2, b=3)
+    handle = jobs.bind(add).delay(input=SumInput(a=2, b=3))
     handle.on_progress(lambda fraction: 1 / 0)
     jobs.tick()
     workers.run_all()
@@ -775,7 +775,7 @@ def test_cancel_before_the_worker_starts_settles_as_cancelled(
         called.append(ctx)
         return SumResult(total=0)
 
-    handle = jobs.bind(never).delay(a=0, b=0)
+    handle = jobs.bind(never).delay(input=SumInput(a=0, b=0))
     recorder = _Recorder()
     recorder.subscribe_all(handle)
 
@@ -793,7 +793,7 @@ def test_cancel_before_the_worker_starts_settles_as_cancelled(
 def test_cancellation_is_a_request_until_the_worker_acknowledges_it(
     jobs: JobService, workers: FakeWorkers, submit: Callable[..., JobHandle]
 ) -> None:
-    handle = submit(plain_add, a=1, b=2)
+    handle = submit(plain_add, SumInput(a=1, b=2))
     recorder = _Recorder()
     recorder.subscribe_all(handle)
     assert handle.status is JobStatus.RUNNING
@@ -824,7 +824,7 @@ def test_the_worker_sees_the_request_through_its_context(
         seen.append(ctx.cancellation.is_cancelled())
         return SumResult(total=input.a)
 
-    handle = submit(polls, a=1, b=2)
+    handle = submit(polls, SumInput(a=1, b=2))
     assert seen == []  # the body has not started
     handle.cancel()
     workers.run_all()
@@ -837,7 +837,7 @@ def test_the_worker_sees_the_request_through_its_context(
 def test_stuck_work_stays_running_and_is_named_as_a_blocker(
     jobs: JobService, workers: FakeWorkers, submit: Callable[..., JobHandle]
 ) -> None:
-    handle = submit(plain_add, a=1, b=2)
+    handle = submit(plain_add, SumInput(a=1, b=2))
     handle.cancel()
     for _ in range(5):
         jobs.tick()
@@ -862,7 +862,7 @@ def test_a_view_owned_job_is_detached_and_asked_to_stop_when_the_view_closes(
     workers: FakeWorkers,
     submit: Callable[..., JobHandle],
 ) -> None:
-    handle = view_jobs.bind(add).delay(a=1, b=2)
+    handle = view_jobs.bind(add).delay(input=SumInput(a=1, b=2))
     recorder = _Recorder()
     recorder.subscribe_all(handle)
     jobs.tick()
@@ -892,7 +892,7 @@ def test_hiding_a_view_is_not_disposal(
             self.hidden = True
 
     dock = Dock()
-    handle = view_jobs.bind(add).delay(a=1, b=2)
+    handle = view_jobs.bind(add).delay(input=SumInput(a=1, b=2))
     recorder = _Recorder()
     recorder.subscribe_all(handle)
     jobs.tick()
@@ -914,7 +914,7 @@ def test_plugin_lifetime_work_is_explicit_and_outlives_the_view(
 ) -> None:
     assert view_jobs.parent is jobs
     assert jobs.parent is None
-    handle = view_jobs.parent.bind(add).delay(a=1, b=2)
+    handle = view_jobs.parent.bind(add).delay(input=SumInput(a=1, b=2))
     view_recorder = _Recorder()
     plugin_recorder = _Recorder()
     # The view's callbacks on a plugin-owned job are owned by the view.
@@ -938,7 +938,7 @@ def test_a_finished_job_does_not_replay_into_a_view_closed_afterwards(
     view_scope: ResourceScope,
     drive: Callable[[], None],
 ) -> None:
-    handle = view_jobs.bind(add).delay(a=1, b=2)
+    handle = view_jobs.bind(add).delay(input=SumInput(a=1, b=2))
     drive()
     assert handle.status is JobStatus.SUCCEEDED
     assert handle.owner_closed is False
@@ -954,7 +954,7 @@ def test_a_finished_job_does_not_replay_into_a_view_closed_afterwards(
 def test_a_subscription_owner_must_be_open(
     jobs: JobService, view_scope: ResourceScope
 ) -> None:
-    handle = jobs.bind(add).delay(a=1, b=2)
+    handle = jobs.bind(add).delay(input=SumInput(a=1, b=2))
     view_scope.close()
     with pytest.raises(QgisSdkScopeClosedError):
         handle.on_success(lambda result: None, owner=view_scope)
@@ -966,11 +966,11 @@ def test_unloading_the_plugin_abandons_everything_without_callbacks(
     plugin_scope: ResourceScope,
     workers: FakeWorkers,
 ) -> None:
-    running = view_jobs.bind(add).delay(a=1, b=2)
+    running = view_jobs.bind(add).delay(input=SumInput(a=1, b=2))
     recorder = _Recorder()
     recorder.subscribe_all(running)
     jobs.tick()
-    queued = jobs.bind(add).delay(a=1, b=2)
+    queued = jobs.bind(add).delay(input=SumInput(a=1, b=2))
     recorder.subscribe_all(queued)
 
     plugin_scope.close()
@@ -995,7 +995,7 @@ def test_a_settled_job_leaves_the_active_set_and_its_attempt_scope_closes(
     def scoped(ctx: WorkerContext, input: SumInput) -> SumResult:
         return SumResult(total=0)
 
-    handle = jobs.bind(scoped).delay(a=0, b=0)
+    handle = jobs.bind(scoped).delay(input=SumInput(a=0, b=0))
     assert jobs.active == (handle,)
     scopes.append(handle._attempt.scope)  # the attempt's own scope
     drive()
@@ -1023,7 +1023,7 @@ def test_the_worker_context_refuses_a_driving_thread_capability(
     jobs: JobService, drive: Callable[[], None], fn, capability: str
 ) -> None:
     """AC 2: the refusal names the capability *and* why a worker cannot have it."""
-    handle = jobs.bind(fn).delay(a=1, b=2)
+    handle = jobs.bind(fn).delay(input=SumInput(a=1, b=2))
     drive()
 
     assert handle.status is JobStatus.FAILED
@@ -1039,7 +1039,7 @@ def test_a_worker_failure_reaches_the_job_as_its_exception(
     def worker_fails(ctx: WorkerContext, input: SumInput) -> SumResult:
         raise OSError("disk full")
 
-    handle = jobs.bind(worker_fails).delay(a=1, b=2)
+    handle = jobs.bind(worker_fails).delay(input=SumInput(a=1, b=2))
     drive()
     assert handle.status is JobStatus.FAILED
     assert isinstance(handle.error, OSError)
@@ -1056,8 +1056,8 @@ def test_the_worker_context_is_fresh_per_attempt(
         return SumResult(total=0)
 
     bound = jobs.bind(record)
-    bound.delay(a=0, b=0)
-    bound.delay(a=0, b=0)
+    bound.delay(input=SumInput(a=0, b=0))
+    bound.delay(input=SumInput(a=0, b=0))
     drive()
 
     first, second = contexts
@@ -1078,7 +1078,7 @@ def test_get_is_refused_on_the_driving_thread(
     plugin_scope: ResourceScope, workers: FakeWorkers
 ) -> None:
     jobs = JobService(plugin_scope, workers=workers, gui_thread=lambda: True)
-    handle = jobs.bind(add).delay(a=1, b=2)
+    handle = jobs.bind(add).delay(input=SumInput(a=1, b=2))
     with pytest.raises(QgisSdkJobWaitRefusedError) as info:
         handle.get()
     assert info.value.code == "job_wait_refused"
@@ -1095,7 +1095,7 @@ def test_get_is_refused_on_the_driving_thread(
 def test_get_waits_for_the_outcome_off_the_driving_thread(
     jobs: JobService, workers: FakeWorkers
 ) -> None:
-    handle = jobs.bind(plain_add).delay(a=1, b=2)
+    handle = jobs.bind(plain_add).delay(input=SumInput(a=1, b=2))
     box: list[object] = []
 
     def wait() -> None:
@@ -1121,14 +1121,14 @@ def test_get_times_out_as_not_settled_and_raises_the_failure(
     def boom(ctx: WorkerContext, input: SumInput) -> SumResult:
         raise KeyError("missing")
 
-    handle = jobs.bind(boom).delay(a=1, b=2)
+    handle = jobs.bind(boom).delay(input=SumInput(a=1, b=2))
     with pytest.raises(QgisSdkJobNotSettledError):
         handle.get(timeout=0.01)
     drive()
     with pytest.raises(KeyError):
         handle.get(timeout=0.01)
 
-    cancelled = jobs.bind(add).delay(a=1, b=2)
+    cancelled = jobs.bind(add).delay(input=SumInput(a=1, b=2))
     cancelled.cancel()
     jobs.tick()
     workers.run_all()
@@ -1141,7 +1141,7 @@ def test_the_default_gui_thread_is_the_main_thread(
     plugin_scope: ResourceScope, workers: FakeWorkers
 ) -> None:
     jobs = JobService(plugin_scope, workers=workers)
-    handle = jobs.bind(add).delay(a=1, b=2)
+    handle = jobs.bind(add).delay(input=SumInput(a=1, b=2))
     with pytest.raises(QgisSdkJobWaitRefusedError):
         handle.get()
 
@@ -1160,7 +1160,7 @@ def test_resubmission_is_explicit_and_nothing_retries_on_its_own(
         raise TimeoutError("transient")
 
     bound = jobs.bind(flaky)
-    first = bound.delay(a=0, b=0)
+    first = bound.delay(input=SumInput(a=0, b=0))
     for _ in range(3):
         jobs.tick()
         workers.run_all()
@@ -1168,7 +1168,7 @@ def test_resubmission_is_explicit_and_nothing_retries_on_its_own(
     assert first.status is JobStatus.FAILED
     assert len(attempts) == 1
 
-    second = bound.delay(a=0, b=0)
+    second = bound.delay(input=SumInput(a=0, b=0))
     jobs.tick()
     workers.run_all()
     jobs.tick()
@@ -1202,8 +1202,8 @@ def test_a_dependent_job_is_not_handed_to_a_worker_until_its_prerequisite_settle
 ) -> None:
     order: list[str] = []
     first, second = _dependent_bodies(order)
-    prerequisite = jobs.bind(first).delay(a=1)
-    dependent = jobs.after(prerequisite).bind(second).delay(a=2)
+    prerequisite = jobs.bind(first).delay(input=SingleA(a=1))
+    dependent = jobs.after(prerequisite).bind(second).delay(input=SingleA(a=2))
     assert dependent.status is JobStatus.QUEUED
     assert workers.pending == 0  # delay submits; the tick is what hands over
 
@@ -1229,9 +1229,9 @@ def test_a_dependent_job_is_not_handed_to_a_worker_until_its_prerequisite_settle
 def test_the_one_call_and_chained_forms_spell_the_same_dependency(
     jobs: JobService, workers: FakeWorkers, drive: Callable[[], None]
 ) -> None:
-    prerequisite = jobs.bind(add).delay(a=1, b=1)
-    chained = jobs.bind(add).after(prerequisite).delay(a=2, b=2)
-    one_call = jobs.after(prerequisite).delay(add, a=3, b=3)
+    prerequisite = jobs.bind(add).delay(input=SumInput(a=1, b=1))
+    chained = jobs.bind(add).after(prerequisite).delay(input=SumInput(a=2, b=2))
+    one_call = jobs.after(prerequisite).delay(add, input=SumInput(a=3, b=3))
 
     assert chained._attempt.prerequisites == (prerequisite,)
     assert one_call._attempt.prerequisites == (prerequisite,)
@@ -1256,9 +1256,11 @@ def test_a_long_chain_runs_in_order_one_tick_at_a_time(
         order.append(input.index)
         return SumResult(total=input.index)
 
-    handles = [jobs.bind(step).delay(index=0)]
+    handles = [jobs.bind(step).delay(input=SingleIndex(index=0))]
     for index in (1, 2, 3):
-        handles.append(jobs.after(handles[-1]).bind(step).delay(index=index))
+        handles.append(
+            jobs.after(handles[-1]).bind(step).delay(input=SingleIndex(index=index))
+        )
 
     for _ in range(8):
         jobs.tick()
@@ -1283,8 +1285,8 @@ def test_a_failed_prerequisite_fails_the_dependent_job_without_running_it(
         ran.append("never")
         return SumResult(total=input.a)
 
-    prerequisite = jobs.bind(boom).delay(a=1)
-    dependent = jobs.after(prerequisite).delay(never, a=2)
+    prerequisite = jobs.bind(boom).delay(input=SingleA(a=1))
+    dependent = jobs.after(prerequisite).delay(never, input=SingleA(a=2))
     drive()
     jobs.tick()
 
@@ -1300,8 +1302,8 @@ def test_a_failed_prerequisite_fails_the_dependent_job_without_running_it(
 def test_a_cancelled_prerequisite_fails_the_dependent_job_as_well(
     jobs: JobService, workers: FakeWorkers
 ) -> None:
-    prerequisite = jobs.bind(plain_add).delay(a=1, b=1)
-    dependent = jobs.after(prerequisite).delay(plain_add, a=2, b=2)
+    prerequisite = jobs.bind(plain_add).delay(input=SumInput(a=1, b=1))
+    dependent = jobs.after(prerequisite).delay(plain_add, input=SumInput(a=2, b=2))
 
     prerequisite.cancel()
     jobs.tick()  # the prerequisite is closed before it ever ran
@@ -1316,8 +1318,8 @@ def test_a_cancelled_prerequisite_fails_the_dependent_job_as_well(
 def test_a_dependent_job_can_be_cancelled_while_it_waits(
     jobs: JobService, workers: FakeWorkers
 ) -> None:
-    prerequisite = jobs.bind(add).delay(a=1, b=1)
-    dependent = jobs.after(prerequisite).delay(add, a=2, b=2)
+    prerequisite = jobs.bind(add).delay(input=SumInput(a=1, b=1))
+    dependent = jobs.after(prerequisite).delay(add, input=SumInput(a=2, b=2))
     recorder = _Recorder()
     recorder.subscribe_all(dependent)
 
@@ -1342,7 +1344,7 @@ def test_the_job_reaches_the_backend_with_its_title(
     jobs: JobService, workers: FakeWorkers, drive: Callable[[], None]
 ) -> None:
     """AC 1's other half: a backend that shows work is told what it is showing."""
-    handle = jobs.bind(add).delay(a=1, b=2)
+    handle = jobs.bind(add).delay(input=SumInput(a=1, b=2))
     jobs.tick()
 
     (item,) = workers.items
@@ -1406,7 +1408,7 @@ def test_a_body_runs_on_a_worker_and_never_on_the_driving_thread(
     release = threading.Event()
 
     where = _where_job(bodies, started, release)
-    handle = threaded_jobs.bind(where).delay(a=2, b=3)
+    handle = threaded_jobs.bind(where).delay(input=SumInput(a=2, b=3))
     handle.on_progress(lambda f: seen.append(("progress", threading.get_ident())))
     handle.on_success(lambda r: seen.append(("success", threading.get_ident())))
 
@@ -1433,7 +1435,7 @@ def test_a_failing_body_on_a_real_worker_is_the_job_s_failure(
     def fails(ctx: WorkerContext, input: SumInput) -> SumResult:
         raise OSError("the disk went away")
 
-    handle = threaded_jobs.bind(fails).delay(a=1, b=2)
+    handle = threaded_jobs.bind(fails).delay(input=SumInput(a=1, b=2))
     threaded_jobs.tick()
     threads.wait()
     threaded_jobs.tick()
@@ -1459,7 +1461,7 @@ def test_cancelling_a_job_on_a_real_worker_tells_the_backend_once(
         observed.append(ctx.cancellation.is_cancelled())
         return SumResult(total=input.a + input.b)
 
-    handle = threaded_jobs.bind(cooperative).delay(a=1, b=2)
+    handle = threaded_jobs.bind(cooperative).delay(input=SumInput(a=1, b=2))
     threaded_jobs.tick()
     assert started.wait(5)  # the body is running on a worker
 
@@ -1508,8 +1510,8 @@ def test_a_tick_entered_from_author_code_is_a_no_op(
 ) -> None:
     _Reentrant.service = jobs
     _Reentrant.nested = []
-    first = jobs.bind(reentrant_run).delay(a=1, b=2)
-    second = jobs.bind(add).delay(a=3, b=4)
+    first = jobs.bind(reentrant_run).delay(input=SumInput(a=1, b=2))
+    second = jobs.bind(add).delay(input=SumInput(a=3, b=4))
 
     jobs.tick()
     _run_on_a_worker(workers)
@@ -1527,8 +1529,8 @@ def test_a_tick_entered_from_a_subscriber_is_a_no_op(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
     seen: list[object] = []
-    handle = jobs.bind(add).delay(a=1, b=2)
-    later = jobs.bind(add).delay(a=5, b=6)
+    handle = jobs.bind(add).delay(input=SumInput(a=1, b=2))
+    later = jobs.bind(add).delay(input=SumInput(a=5, b=6))
     handle.on_progress(lambda fraction: seen.append(("nested", jobs.tick())))
     handle.on_success(lambda result: seen.append(("success", result)))
     later.on_success(lambda result: seen.append(("later", result)))
@@ -1557,7 +1559,7 @@ def test_a_quiesce_entered_from_author_code_is_refused_without_stopping_anything
         outcomes.append(jobs.quiesce(max_ticks=1))
         return SumResult(total=input.a)
 
-    handle = jobs.bind(quiesce_inside).delay(a=9, b=0)
+    handle = jobs.bind(quiesce_inside).delay(input=SumInput(a=9, b=0))
     jobs.tick()
     _run_on_a_worker(workers)
     jobs.tick()
@@ -1579,7 +1581,7 @@ def test_result_raises_the_failure_of_a_failed_job(
     def boom(ctx: WorkerContext, input: SumInput) -> SumResult:
         raise KeyError("missing")
 
-    handle = jobs.bind(boom).delay(a=1, b=2)
+    handle = jobs.bind(boom).delay(input=SumInput(a=1, b=2))
     drive()
 
     assert handle.status is JobStatus.FAILED
@@ -1591,7 +1593,7 @@ def test_result_raises_the_failure_of_a_failed_job(
 def test_result_raises_cancelled_for_a_cancelled_job(
     jobs: JobService,
 ) -> None:
-    handle = jobs.bind(add).delay(a=1, b=2)
+    handle = jobs.bind(add).delay(input=SumInput(a=1, b=2))
     handle.cancel()
     jobs.tick()
 
@@ -1609,7 +1611,7 @@ def test_a_finished_job_leaves_nothing_behind_on_an_explicit_subscription_owner(
 ) -> None:
     hooks_before = len(plugin_scope._callbacks)
     for i in range(20):
-        handle = view_jobs.bind(add).delay(a=i, b=1)
+        handle = view_jobs.bind(add).delay(input=SumInput(a=i, b=1))
         handle.on_success(lambda result: None, owner=plugin_scope)
         handle.on_progress(lambda fraction: None, owner=plugin_scope)
         drive()
@@ -1629,7 +1631,7 @@ def test_an_explicit_owner_still_detaches_an_active_subscription(
 ) -> None:
     other_view = plugin_scope.child()
     seen: list[object] = []
-    handle = view_jobs.bind(plain_add).delay(a=1, b=2)
+    handle = view_jobs.bind(plain_add).delay(input=SumInput(a=1, b=2))
     subscription = handle.on_success(
         lambda result: seen.append(result), owner=other_view
     )

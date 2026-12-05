@@ -211,7 +211,7 @@ def test_describing_an_undeclared_function_is_refused() -> None:
 def test_delay_takes_the_parameters_as_keywords_and_injects_the_context(
     jobs: JobService, workers: FakeWorkers, drive: Callable[[], None]
 ) -> None:
-    handle = jobs.bind(sum_numbers).delay(a=1, b=2)
+    handle = jobs.bind(sum_numbers).delay(input=SumInput(a=1, b=2))
 
     assert handle.status is JobStatus.QUEUED
     jobs.tick()
@@ -231,7 +231,7 @@ def test_delay_takes_the_parameters_as_keywords_and_injects_the_context(
 def test_a_defaulted_parameter_may_be_omitted(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
-    handle = jobs.bind(sum_numbers).delay(a=4)
+    handle = jobs.bind(sum_numbers).delay(input=SumInput(a=4))
     jobs.tick()
     drive()
 
@@ -241,7 +241,7 @@ def test_a_defaulted_parameter_may_be_omitted(
 def test_the_service_offers_delay_as_a_shorthand_for_bind_then_delay(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
-    handle = jobs.delay(sum_numbers, a=2, b=2)
+    handle = jobs.delay(sum_numbers, input=SumInput(a=2, b=2))
     jobs.tick()
     drive()
 
@@ -252,19 +252,35 @@ def test_the_service_offers_delay_as_a_shorthand_for_bind_then_delay(
 @pytest.mark.parametrize(
     ("arguments", "problem"),
     [
-        ({"b": 1}, "missing a"),
-        ({"a": 1, "c": 2}, "unexpected c"),
+        ({"b": 1}, "missing field(s): a"),
+        ({"a": 1, "c": 2}, "unknown field(s): c"),
+    ],
+)
+def test_fields_outside_the_contract_are_refused_when_it_is_constructed(
+    arguments: dict, problem: str
+) -> None:
+    # decision-22's strict request rule lives on the Schema contract itself:
+    # a submission can no longer carry a field the contract does not declare.
+    with pytest.raises(QgisSdkDeclarationError) as raised:
+        SumInput(**arguments)
+
+    assert problem in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "problem"),
+    [
         ({"a": "1"}, "a must be int, not str"),
         ({"a": 1, "b": None}, "b must be int, not NoneType"),
     ],
 )
-def test_arguments_outside_the_signature_are_rejected_before_anything_runs(
+def test_values_of_the_wrong_type_are_rejected_before_anything_runs(
     jobs: JobService, arguments: dict, problem: str
 ) -> None:
     bound = jobs.bind(sum_numbers)
 
     with pytest.raises(QgisSdkJobRejectedError) as raised:
-        bound.delay(**arguments)
+        bound.delay(input=SumInput(**arguments))
 
     assert raised.value.job_id == "fn.sum"
     assert problem in " ".join(raised.value.problems)
@@ -299,7 +315,7 @@ def test_the_argument_check_understands_the_annotations_actions_use(
     jobs: JobService, drive: Callable[[], None]
 ) -> None:
     handle = jobs.bind(typed).delay(
-        window=Window(1, 2), mode="fast", weights=[0.5], unit="km"
+        input=TypedInput(window=Window(1, 2), mode="fast", weights=[0.5], unit="km")
     )
     jobs.tick()
     drive()
@@ -330,7 +346,7 @@ def test_annotated_arguments_of_the_wrong_shape_are_rejected(
     jobs: JobService, arguments: dict, problem: str
 ) -> None:
     with pytest.raises(QgisSdkJobRejectedError) as raised:
-        jobs.bind(typed).delay(**arguments)
+        jobs.bind(typed).delay(input=TypedInput(**arguments))
 
     assert problem in " ".join(raised.value.problems)
 
@@ -350,7 +366,7 @@ def test_a_result_of_the_wrong_type_still_fails_the_job(
     def liar(ctx: WorkerContext, input: Empty) -> SumResult:
         return "three"  # type: ignore[return-value]
 
-    handle = jobs.bind(liar).delay()
+    handle = jobs.bind(liar).delay(input=Empty())
     jobs.tick()
     drive()
 

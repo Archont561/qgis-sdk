@@ -1,12 +1,14 @@
 """Scoped local jobs: one decorated function per job, bound to an owner, typed end to end.
 
 decision-13 fixed the submission shape and decision-38 the authoring one:
-``@job`` goes on a plain function ``def name(ctx: WorkerContext, ...) -> Result``
-whose keyword parameters are typed the way an action's are. decision-65 fixed
+``@job`` goes on a plain function ``def name(ctx: WorkerContext, input: SomeSchema) -> Result``
+whose input and result are Schema contracts (decision-87). decision-65 fixed
 how a plugin names the ones it exposes - ``jobs = {"add": add}`` or
 ``jobs = (add, count_features)`` - so the work is submitted as
-``ctx.jobs.add.delay(**inputs)``: the name is the declaration, the inputs are
-validated against the signature, and ``bind`` stays the host's tool rather than
+``ctx.jobs.add.delay(input=AddInput(...))``: the name is the declaration, the
+input is an instance of the declared Schema - unknown or missing fields are
+refused when it is constructed, values of the wrong type when it is submitted -
+and ``bind`` stays the host's tool rather than
 the author's (0.9 migration). decision-21 fixed what owns the work: a view by
 default, a plugin only explicitly, with disposal detaching the view's callbacks
 at once and *requesting* cancellation rather than pretending to have it.

@@ -98,7 +98,7 @@ class CataloguePlugin:
 
     @action
     def sum_slowly(self, a: int, b: int, fail: bool = False) -> JobHandle:
-        return self.jobs.delay(slow_sum, a=a, b=b, fail=fail)
+        return self.jobs.delay(slow_sum, input=SlowSumInput(a=a, b=b, fail=fail))
 
 
 class Rendering:

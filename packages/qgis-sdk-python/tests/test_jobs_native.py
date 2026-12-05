@@ -125,7 +125,7 @@ def test_work_runs_on_the_pool_and_every_callback_runs_on_the_gui_thread(
 ) -> None:
     gui = threading.get_ident()
     seen: list[tuple[str, int, object]] = []
-    handle = jobs.bind(count).delay(count=5)
+    handle = jobs.bind(count).delay(input=CountInput(count=5))
     handle.on_progress(lambda f: seen.append(("progress", threading.get_ident(), f)))
     handle.on_success(lambda r: seen.append(("success", threading.get_ident(), r)))
 
@@ -145,7 +145,7 @@ def test_work_runs_on_the_pool_and_every_callback_runs_on_the_gui_thread(
 def test_get_is_refused_on_the_gui_thread_and_works_from_another(
     app, jobs: JobService
 ) -> None:
-    handle = jobs.bind(count).delay(count=3)
+    handle = jobs.bind(count).delay(input=CountInput(count=3))
     with pytest.raises(QgisSdkJobWaitRefusedError):
         handle.get(timeout=0.01)
 
@@ -164,7 +164,7 @@ def test_disposing_the_view_detaches_callbacks_while_the_pool_keeps_working(
     view_scope = plugin_scope.child()
     view_jobs = jobs.scoped(view_scope)
     seen: list[str] = []
-    handle = view_jobs.bind(count).delay(count=50, delay_seconds=0.01)
+    handle = view_jobs.bind(count).delay(input=CountInput(count=50, delay_seconds=0.01))
     handle.on_progress(lambda f: seen.append("progress"))
     handle.on_success(lambda r: seen.append("success"))
     handle.on_cancelled(lambda: seen.append("cancelled"))
@@ -196,8 +196,8 @@ def test_a_cancelled_job_still_queued_on_the_pool_acknowledges_without_running(
         return Result(total=0, thread=threading.get_ident())
 
     pool.setMaxThreadCount(1)
-    holder = jobs.bind(blocker).delay(delay_seconds=0.3)
-    queued = jobs.bind(blocker).delay(delay_seconds=0.0)
+    holder = jobs.bind(blocker).delay(input=DelayInput(delay_seconds=0.3))
+    queued = jobs.bind(blocker).delay(input=DelayInput(delay_seconds=0.0))
     # Both bodies are submitted on the first tick; the pool runs one at a time.
     jobs.tick()
     assert (holder.status, queued.status) == (JobStatus.RUNNING, JobStatus.RUNNING)
