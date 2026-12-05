@@ -264,7 +264,7 @@ app = QgisSdkPlugin(id="application.{name}", title="{name}")
 @app.surface
 class Report(Dialog):
     title = "Report"
-    def build(self):
+    def build(self, ctx):
         return QLabel("report")
     def on_close(self):
         closed.append(True)

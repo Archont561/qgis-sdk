@@ -61,7 +61,7 @@ class Greeting(Dialog):
 
     title = "Greeting"
 
-    def build(_b_self) -> object:
+    def build(_b_self, ctx) -> object:
         from qgis.PyQt.QtWidgets import QLabel
 
         return QLabel("hello")

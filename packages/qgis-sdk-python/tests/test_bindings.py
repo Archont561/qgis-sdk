@@ -18,12 +18,12 @@ from qgis_sdk.ui import Dialog, Dock
 class BufferDialog(Dialog):
     title = "Buffer a layer"
 
-    def build(self) -> object:
+    def build(self, ctx) -> object:
         return object()
 
 
 class LayerPanel(Dock, area="left"):
-    def build(self) -> object:
+    def build(self, ctx) -> object:
         return object()
 
 

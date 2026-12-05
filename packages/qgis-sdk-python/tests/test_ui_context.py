@@ -48,12 +48,12 @@ def slow_sum(ctx: WorkerContext, input: SumInput) -> Total:
 
 
 class BufferDialog(Dialog):
-    def build(self) -> object:
+    def build(self, ctx) -> object:
         return object()
 
 
 class Unlisted(Dialog):
-    def build(self) -> object:
+    def build(self, ctx) -> object:
         return object()
 
 

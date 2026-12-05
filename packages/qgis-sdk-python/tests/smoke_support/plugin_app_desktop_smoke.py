@@ -137,13 +137,13 @@ app = QgisSdkPlugin(id="application.NAME", title="Application NAME")
 @app.surface
 class Detail(Dialog):
     title = "Details"
-    def build(self):
+    def build(self, ctx):
         return QLabel("details")
 
 @app.surface
 class Report(Dialog):
     title = "Application report"
-    def build(self):
+    def build(self, ctx):
         button = QPushButton("Run")
         button.setObjectName("go")
         return button

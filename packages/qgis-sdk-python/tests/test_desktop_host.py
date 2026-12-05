@@ -30,7 +30,7 @@ _CC_TEXT_1 = """
 
 
             class PingDialog(Dialog):
-                def build(self):
+                def build(self, ctx):
                     raise AssertionError("never built without a GUI")
 
 

@@ -242,7 +242,7 @@ def test_an_author_s_build_sees_the_copies(ctx: UiContext) -> None:
     class Mixed(Dialog):
         note = Text()
 
-        def build(self) -> Column:
+        def build(self, ctx) -> Column:
             return Column("root", [self.note, Button("go", text="Go")])
 
     built = build_surface(Mixed, ctx)
@@ -305,7 +305,7 @@ def test_on_with_a_component_the_class_does_not_declare_is_refused(
     class Fine(Dialog):
         note = Text()
 
-        def build(self) -> Column:
+        def build(self, ctx) -> Column:
             return Column("root", [self.note, elsewhere])
 
         @on(elsewhere).clicked
@@ -411,7 +411,7 @@ def test_an_author_s_build_keeps_initial_to_itself(ctx: UiContext) -> None:
     class Mixed(Dialog):
         note = Text()
 
-        def build(self) -> Column:
+        def build(self, ctx) -> Column:
             # The imperative form reads ``self.initial`` as it pleases.
             self.note.set_value(self.initial.get("message"))
             return Column("root", [self.note])

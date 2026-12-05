@@ -117,7 +117,7 @@ def _lowered_surface_runtime():
     class ReportDialog(Dialog):
         title = "Report"
 
-        def build(self) -> object:
+        def build(self, ctx) -> object:
             return object()
 
     app = QgisSdkPlugin(id="survey.plugin", title="Survey")

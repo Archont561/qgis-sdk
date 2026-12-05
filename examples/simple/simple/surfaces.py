@@ -42,7 +42,7 @@ class BufferDialog(Dialog):
 
     title = "Buffer in a projected CRS"
 
-    def build(self) -> Column:
+    def build(self, ctx) -> Column:
         self.form = Form.from_schema(
             self.ctx.actions.describe("buffer"), initial=self.initial
         )

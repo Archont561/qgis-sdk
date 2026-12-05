@@ -105,7 +105,7 @@ class PingDialog(Dialog):
 
     title = "Ping"
 
-    def build(self):
+    def build(self, ctx):
         self.form = Form.from_schema(
             self.ctx.actions.describe("ping"), initial=self.initial
         )

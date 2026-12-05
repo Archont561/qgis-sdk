@@ -59,12 +59,12 @@ class Recording:
 class BufferDialog(Dialog):
     title = "Buffer a layer"
 
-    def build(self) -> object:
+    def build(self, ctx) -> object:
         return object()
 
 
 class LayerPanel(Dialog):
-    def build(self) -> object:
+    def build(self, ctx) -> object:
         return object()
 
 

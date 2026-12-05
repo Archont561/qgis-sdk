@@ -111,7 +111,7 @@ app = QgisSdkPlugin(id="console_tools", title="Console tools")
 class BufferDialog(Dialog):
     title = "Buffer a layer"
 
-    def build(self):
+    def build(self, ctx):
         from qgis.PyQt.QtWidgets import QLabel
 
         return QLabel("distance")
