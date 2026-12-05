@@ -84,8 +84,9 @@ def test_a_component_without_a_name_says_so_when_one_is_needed(ctx: UiContext) -
     assert not loose.named
     with pytest.raises(QgisSdkUiError, match="has no name yet"):
         _ = loose.name
-    with pytest.raises(QgisSdkUiError, match="has no name yet"):
-        loose.attach(ctx)
+    # Attaching is structural, not identity: a ``ctx.ui.row(...)`` runtime
+    # root is unnamed by design and still binds to the context (decision-87).
+    assert loose.attach(ctx) is loose
     with pytest.raises(QgisSdkUiError, match="has no name yet"):
         loose.snapshot()
     with pytest.raises(QgisSdkUiError, match="needs a name"):

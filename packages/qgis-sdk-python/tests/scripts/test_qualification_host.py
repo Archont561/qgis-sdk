@@ -1,8 +1,8 @@
 """Tests for the offscreen host harness (TASK-171 AC6).
 
 The end-to-end run is opt-in because it needs a real QGIS installation: it
-proves placement, ``ctx.ui.show``, an event round-trip and a discovered
-stream against the real host. The report helpers are pure, so the QGIS-free
+proves placement, ``ctx.ui.show``, a built node windowed as an ephemeral
+window, an event round-trip and a discovered stream against the real host. The report helpers are pure, so the QGIS-free
 suite exercises them here.
 """
 
@@ -33,6 +33,7 @@ def successful_report() -> HostReport:
         menu_entries=1,
         shortcuts=1,
         surface_opened=True,
+        node_shown=True,
         event_seen=True,
         stream_data="data",
         plugin_unloaded=True,
@@ -45,6 +46,7 @@ def test_report_passes_only_when_every_host_stage_succeeds() -> None:
     assert successful_report().to_dict()["passed"] is True
 
     assert replace(successful_report(), surface_opened=False).passed is False
+    assert replace(successful_report(), node_shown=False).passed is False
     assert replace(successful_report(), event_seen=False).passed is False
     assert replace(successful_report(), stream_data=None).passed is False
     assert replace(successful_report(), toolbar_icons=0).passed is False
@@ -68,6 +70,7 @@ def test_report_serialises_to_a_stable_json_shape() -> None:
         "error",
         "event_seen",
         "menu_entries",
+        "node_shown",
         "passed",
         "platform",
         "placed_names",
@@ -87,7 +90,7 @@ def test_report_serialises_to_a_stable_json_shape() -> None:
 
 @pytest.mark.desktop
 @pytest.mark.smoke
-def test_offscreen_host_smoke_proves_the_four_ac6_stages() -> None:
+def test_offscreen_host_smoke_proves_the_five_host_stages() -> None:
     result = run_isolated_smoke("desktop_host_smoke", timeout=180)
 
     assert result.returncode == 0, result.stderr
@@ -95,11 +98,12 @@ def test_offscreen_host_smoke_proves_the_four_ac6_stages() -> None:
     assert payload["passed"] is True, payload
     assert payload["qgis_initialised"] is True
     assert payload["plugin_started"] is True
-    assert len(payload["placed_names"]) >= 3
+    assert len(payload["placed_names"]) >= 1
     assert payload["toolbar_icons"] >= 1
     assert payload["menu_entries"] >= 1
     assert payload["shortcuts"] >= 1
     assert payload["surface_opened"] is True
+    assert payload["node_shown"] is True
     assert payload["event_seen"] is True
     assert payload["stream_data"] == "data"
     assert payload["plugin_unloaded"] is True

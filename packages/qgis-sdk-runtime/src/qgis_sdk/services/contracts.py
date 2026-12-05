@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import Protocol, TypeVar
+from typing import Any, Protocol, TypeVar
 
 from .notifications import Notifications
 
@@ -85,15 +85,50 @@ class ViewControl(Protocol):
 
 
 class Ui(Protocol):
-    """The one opener: a surface class or a built tree (decision-87).
+    """The runtime builder and the one opener (decision-87).
 
-    ``target`` is a ``Dialog``/``Dock`` subclass the application declared
-    with its surface decorator, or a built tree windowed as an ephemeral
-    window; ``initial`` is handed to the instance as ``self.initial``
-    before ``build()``. The Desktop host shows the window and returns the
-    surface instance; the fake records the request; a host without a GUI
-    does not provide the capability at all.
+    The builders - ``button``, ``row``, ``columns`` - assemble detached
+    catalogue components inside an action body or a surface's ``build``;
+    ``show`` opens a surface class or a built tree as an ephemeral window.
+    ``target`` for ``show`` is a ``Dialog``/``Dock`` subclass the
+    application declared with its surface decorator, or that built tree;
+    ``initial`` is handed to the instance as ``self.initial`` before
+    ``build()``. The Desktop host shows the window and returns the surface
+    instance; the fake records the request; a host without a GUI does not
+    provide the capability at all.
     """
+
+    def button(
+        self,
+        name: str | None = None,
+        text: str | None = None,
+        *,
+        label: str | None = None,
+    ) -> Any:
+        """A detached Button handle; ``@handle.clicked`` wires it.
+
+        Args:
+            name: The button's name, which its payload carries.
+            text: The caption on the button.
+            label: The text shown beside it, or ``None`` for the text.
+        """
+        ...
+
+    def row(self, *children: object) -> Any:
+        """A detached Row of ``children``, left to right.
+
+        Args:
+            *children: The components the row holds.
+        """
+        ...
+
+    def columns(self, *children: object) -> Any:
+        """A detached Column of ``children``, top to bottom.
+
+        Args:
+            *children: The components the column holds.
+        """
+        ...
 
     def show(
         self, target: object, *, initial: Mapping[str, object] | None = None

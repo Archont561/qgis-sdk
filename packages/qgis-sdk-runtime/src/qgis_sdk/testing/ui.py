@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from qgis_sdk.ui.builder import UiBuilders
+
 
 class _CcState:
     """A mutable record shared by the phases of one long function."""
@@ -139,7 +141,7 @@ class OpenedSurface:
         return describe_surface(self.surface).id
 
 
-class FakeUi:
+class FakeUi(UiBuilders):
     """Record ``show`` calls; refuse unregistered surfaces when a plugin is known."""
 
     def __init__(

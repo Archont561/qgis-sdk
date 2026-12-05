@@ -101,7 +101,7 @@ class SurfaceHostMixin1:
 
     def _show_ephemeral(self, node: Any) -> Surface:
         """Window ``node`` once, as a dialog nothing declared (decision-87)."""
-        title = str(getattr(node, "name", type(node).__name__))
+        title = node.name if getattr(node, "named", False) else type(node).__name__
         wrapper = type(
             "_EphemeralWindow",
             (Dialog,),
