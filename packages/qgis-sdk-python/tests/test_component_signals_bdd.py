@@ -299,7 +299,7 @@ def bridge_declares(docstring: str, scope_resource: ResourceScope) -> Recorded:
     "the plugin's surface holds a Button whose decorated handler emits RunRequested",
     target_fixture="bridge_panel",
 )
-def _bridge_panel_step(bridge_plugin) -> Any:
+def bridge_panel_step(bridge_plugin) -> Any:
     panel = type("Panel", (Dialog,), {"__module__": __name__, "run": Button("run")})
     built = build_surface(panel, bridge_plugin.context)
     btn = built.surface.run
