@@ -287,7 +287,7 @@ def bindings_of(target: object) -> tuple[Any, ...]:
 def refuse_bindings(
     target: Any, decorator: str, *, instead: str = "bind an @action instead"
 ) -> None:
-    """``@job``/``@stream``/``@tool`` applied over a binding: refuse, with a way forward.
+    """``@job``/``@stream`` applied over a binding: refuse, with a way forward.
 
     A binding puts a button on a surface, and a surface invokes an operation by
     its id, so it belongs on an ``@action``.
@@ -310,9 +310,9 @@ def refuse_bindings(
 def validate_plugin_bindings(cls: type) -> None:
     """Refuse a method that carries a binding but no ``@action``.
 
-    ``@tool`` refuses a binding itself, in either order; a plain method is
-    refused here, when the class is created, because that is where the
-    declaration would have had to be.
+    A plain method carrying a binding is refused here, when the class is
+    created, because that is where the missing ``@action`` would have had
+    to be.
     """
     for name, member in vars(cls).items():
         function = member.__func__ if isinstance(member, staticmethod) else member
@@ -321,7 +321,7 @@ def validate_plugin_bindings(cls: type) -> None:
         if not hasattr(function, "__qgis_sdk_action__"):
             raise QgisSdkDeclarationError(
                 f"{cls.__name__}.{name} carries a binding but is not an @action; "
-                "add one (a @tool is started by an @action that calls start())"
+                "add one"
             )
 
 

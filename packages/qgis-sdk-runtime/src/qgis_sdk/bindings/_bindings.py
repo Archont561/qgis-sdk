@@ -298,11 +298,6 @@ def _bind(target: Any, binding: Binding, decorator: str) -> Any:
                 f"{decorator} cannot bind a @stream ({target.__name__}); "
                 "bind an @action that opens a surface over it"
             )
-        if hasattr(target, "__qgis_sdk_tool__"):
-            raise QgisSdkDeclarationError(
-                f"{decorator} cannot bind a @tool ({target.__name__}); "
-                "bind an @action that calls start() on it"
-            )
     else:
         raise QgisSdkDeclarationError(
             f"{decorator} binds an application action or a Dialog/Dock subclass"

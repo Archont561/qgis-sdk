@@ -80,3 +80,15 @@ grants plus consent, console unrestricted).
 - Tasks: TASK-84 (grant vocabulary and coverage map), 85–89 (services II),
   gate 90; 91–94 (layer kinds, connections, symbology, Processing breadth),
   gate 95.
+
+## Status review (2026-12-05): capture declaration superseded by decision-87
+
+Point 3's capture clause - tools as a `@tool` declaration with `captures=`,
+started through `start()` and listed through `declared_tools` - is superseded
+for the declaration vocabulary by
+[decision-87](decision-87%20-%20One-action-decorator-declared-events-and-flat-explicit-Plugin-registration.md):
+`@tool`, `start()` and the tool entries in describe are removed from the
+authoring surface. The canvas service itself stands unchanged - a plugin draws
+by calling `ctx.canvas.capture(shape, deliver)` directly, outside any
+declaration vocabulary. The rest of point 3 (extent, scale, CRS, centre/zoom,
+selection, refresh, map themes and the extent stream) stands as written.
