@@ -111,9 +111,7 @@ def _run_context(
 
 
 def _published_value(description: AlgorithmDescription, result: Any) -> Any:
-    """The one field the host publishes, or the result when it names its kind."""
-    if description.result_field is None:
-        return result
+    """The one field the host publishes from the declared result Schema."""
     return getattr(result, description.result_field)
 
 
@@ -219,15 +217,12 @@ def invoke(_published_values):
 def _check_result(description: AlgorithmDescription, result: Any) -> None:
     """Check the handler's result against the declared output Schema and kind."""
     kind = output_kinds()[description.result_kind]
-    if description.result_field is not None:
-        if not isinstance(result, description.result_type):
-            raise QgisSdkDeclarationError(
-                f"{description.id}: returned {type_name(type(result))}, not the "
-                f"declared {type_name(description.result_type)}"
-            )
-        value = getattr(result, description.result_field)
-    else:
-        value = result
+    if not isinstance(result, description.result_type):
+        raise QgisSdkDeclarationError(
+            f"{description.id}: returned {type_name(type(result))}, not the "
+            f"declared {type_name(description.result_type)}"
+        )
+    value = getattr(result, description.result_field)
     if kind.name == "outputMultilayer":
         accepted = isinstance(value, tuple) and all(
             isinstance(item, VectorLayerInfo) for item in value

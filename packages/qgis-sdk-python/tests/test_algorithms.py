@@ -8,11 +8,14 @@ from typing import Annotated, Any
 
 import pytest
 from qgis_sdk.algorithms import (
+    ALGORITHM_ATTRIBUTE,
     AlgorithmDescription,
     algorithm,
     describe_algorithm,
+    input_refusal,
     invoke,
 )
+from qgis_sdk.algorithms._refusals import check_inputs
 from qgis_sdk.core import (
     AlgorithmContext,
     AlgorithmServices,
@@ -22,7 +25,7 @@ from qgis_sdk.core import (
     PluginServices,
     ResourceScope,
 )
-from qgis_sdk.declarations import QgisSdkDeclarationError, Schema, describe
+from qgis_sdk.declarations import Metadata, QgisSdkDeclarationError, Schema, describe
 from qgis_sdk.models import (
     BufferRequest,
     CanvasExtent,
@@ -42,6 +45,7 @@ from qgis_sdk.models import (
     QgisSdkUnsupportedCapabilityError,
     RasterLayerInfo,
     VectorLayerInfo,
+    parameter_kinds,
 )
 from qgis_sdk.providers import Provider
 from qgis_sdk.testing import (
@@ -981,3 +985,90 @@ def test_a_result_of_the_wrong_kind_is_refused_by_name() -> None:
         invoke(split, _plugin_context(algorithms, project, scope), NoInput())
 
     assert project.layer_ids() == ()
+
+
+# -- the refusals at the edges of the declaration and the invocation -----------
+
+
+def test_an_input_that_is_not_a_schema_is_refused_at_decoration() -> None:
+    with pytest.raises(
+        QgisSdkDeclarationError, match="the input must be a Schema subclass"
+    ):
+
+        @algorithm
+        def raw(ctx: AlgorithmContext, input: int) -> LayerOutput: ...
+
+
+def test_describe_before_assembly_reports_the_bare_id() -> None:
+    @algorithm
+    def loose(ctx: AlgorithmContext, input: NoInput) -> LayerOutput: ...
+
+    described = describe_algorithm(loose)
+    assert described.provider_id is None
+    assert described.qualified_id == "loose"
+
+
+def test_describe_requires_the_algorithm_declaration_not_just_a_marker() -> None:
+    @algorithm
+    def marked(ctx: AlgorithmContext, input: NoInput) -> LayerOutput: ...
+
+    vars(marked)[ALGORITHM_ATTRIBUTE] = Metadata(id="x", title="X")
+    with pytest.raises(
+        QgisSdkDeclarationError,
+        match="describe_algorithm requires a function with @algorithm",
+    ):
+        describe_algorithm(marked)
+
+
+def test_invoke_refuses_an_input_that_is_not_the_declared_schema() -> None:
+    algorithms, _, project, scope = _declared()
+    with pytest.raises(QgisSdkDeclarationError, match="input must be"):
+        invoke(
+            buffer_layer,
+            _plugin_context(algorithms, project, scope),
+            {"layer_id": "layer-1"},
+        )
+    scope.close()
+
+
+def test_check_inputs_lists_an_unknown_field_alongside_the_other_reasons() -> None:
+    described = describe_algorithm(buffer_layer)
+    with pytest.raises(QgisSdkAlgorithmRejectedError, match="unknown input"):
+        check_inputs(described, {**BUFFER, "extra": 1})
+
+
+def test_a_range_value_whose_annotation_bounds_nothing_is_left_to_the_kind() -> None:
+    assert input_refusal("distance", parameter_kinds()["range"], int, 5) is None
+
+
+class HollowOutput(Schema):
+    """An output that declares no field: nothing for a host to publish."""
+
+
+class PayloadOutput(Schema):
+    """An output whose field names no host kind: a plain mapping."""
+
+    payload: dict
+
+
+class NotAnAlgorithm:
+    """A plain class listed where an ``@algorithm`` function belongs."""
+
+
+def test_an_output_schema_of_no_fields_is_refused() -> None:
+    with pytest.raises(QgisSdkDeclarationError, match="declares none"):
+
+        @algorithm
+        def hollow(ctx: AlgorithmContext, input: NoInput) -> HollowOutput: ...
+
+
+def test_an_output_field_that_names_no_host_kind_is_refused() -> None:
+    with pytest.raises(QgisSdkDeclarationError, match="every output field must be one"):
+
+        @algorithm
+        def payload(ctx: AlgorithmContext, input: NoInput) -> PayloadOutput: ...
+
+
+def test_a_provider_entry_that_is_not_an_algorithm_is_refused() -> None:
+    with pytest.raises(QgisSdkDeclarationError, match="is not an algorithm"):
+        Provider(id="test", title="Test", algorithms=[NotAnAlgorithm])

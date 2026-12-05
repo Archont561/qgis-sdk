@@ -76,8 +76,7 @@ class AlgorithmDescription:
         input_type: The live input Schema class the invocation packs into.
         result_type: The live annotation of what the function returns.
         result_kind: The output kind name a host switches on.
-        result_field: The output Schema field the host publishes, or ``None``
-            when the result type itself names the kind.
+        result_field: The output Schema field the host publishes.
         inputs_schema: The JSON schema the inputs are validated against.
         result_schema: The JSON schema a host checks the result with.
         schema_version: The description schema this object speaks.
