@@ -14,6 +14,7 @@ from qgis_sdk.core import (
 )
 from qgis_sdk.declarations import (
     QgisSdkDeclarationError,
+    Schema,
     type_name,
 )
 from qgis_sdk.models import (
@@ -25,11 +26,8 @@ from qgis_sdk.models import (
 )
 from qgis_sdk.services import Cancellation, Progress
 
-from ._declaration import (
-    AlgorithmDescription,
-    check_inputs,
-    describe_algorithm,
-)
+from ._description import AlgorithmDescription, describe_algorithm
+from ._refusals import check_inputs
 
 CONTEXTS = (PluginContext, JobContext, AlgorithmContext)
 
@@ -40,7 +38,7 @@ class InvokeRequest:
 
     function: Callable[..., Any]
     ctx: PluginContext | JobContext | AlgorithmContext
-    inputs: dict[str, Any]
+    input: Any
     progress: Progress | None
     cancellation: Cancellation | None
     add_to_project: bool
@@ -112,6 +110,13 @@ def _run_context(
     return context, scope, project
 
 
+def _published_value(description: AlgorithmDescription, result: Any) -> Any:
+    """The one field the host publishes, or the result when it names its kind."""
+    if description.result_field is None:
+        return result
+    return getattr(result, description.result_field)
+
+
 def _run(run: Run) -> AlgorithmResult:
     """Run the body, check its result, then commit layers - in that order.
 
@@ -124,13 +129,13 @@ def _run(run: Run) -> AlgorithmResult:
     """
     request = run.request
     try:
-        result = request.function(run.context, **request.inputs)
+        result = request.function(run.context, request.input)
         _check_result(run.description, result)
         if run.cancellation.is_cancelled():
             raise QgisSdkAlgorithmCancelledError(run.description.id)
         if request.add_to_project:
             assert run.project is not None
-            for layer_id in _produced_layers(result):
+            for layer_id in _produced_layers(_published_value(run.description, result)):
                 run.project.add_layer(layer_id)
     finally:
         run.scope.close()
@@ -144,9 +149,17 @@ def _execute(request: InvokeRequest) -> AlgorithmResult:
         raise QgisSdkDeclarationError(
             f"invoke({description.id}): the second argument is the context the "
             "runtime injected (a PluginContext, JobContext or AlgorithmContext), "
-            f"not {type_name(type(request.ctx))}; inputs are keyword arguments"
+            f"not {type_name(type(request.ctx))}; the third is the input Schema "
+            "instance the algorithm declares"
         )
-    check_inputs(description, request.inputs)
+    if not isinstance(request.input, description.input_type):
+        raise QgisSdkDeclarationError(
+            f"invoke({description.id}): input must be "
+            f"{type_name(description.input_type)}, not "
+            f"{type_name(type(request.input))}"
+        )
+    values = {name: getattr(request.input, name) for name in description.parameters}
+    check_inputs(description, values)
     progress, cancellation = invoke_controls(
         request.ctx, request.progress, request.cancellation
     )
@@ -163,14 +176,14 @@ def _execute(request: InvokeRequest) -> AlgorithmResult:
 _CC_SPECS_invoke_1 = (
     ("function", Callable[..., Any], REQUIRED, "positional_only"),
     ("ctx", PluginContext | JobContext | AlgorithmContext, REQUIRED, "positional_only"),
+    ("input", Schema, REQUIRED, "positional"),
     ("progress", Progress | None, None, "keyword"),
     ("cancellation", Cancellation | None, None, "keyword"),
     ("add_to_project", bool, True, "keyword"),
-    ("inputs", Any, REQUIRED, "var_keyword"),
 )
 
 
-@published(_CC_SPECS_invoke_1, returns=AlgorithmResult)
+@published(_CC_SPECS_invoke_1, returns=Any)
 def invoke(_published_values):
     """Run one declared algorithm once from the context the caller already holds.
 
@@ -178,22 +191,24 @@ def invoke(_published_values):
     invocation registers outlives it (decision-11, decision-42).
 
     Args:
-        function: The function ``@provider.algorithm`` declared.
+        function: The function ``@algorithm`` declared.
         ctx: A plugin, job or algorithm context to run under.
-        inputs: The declared inputs, as keyword arguments.
+        input: The input Schema instance the algorithm declares.
         progress: The sink, or ``None`` to inherit the context's.
         cancellation: The signal, or ``None`` to inherit the context's.
         add_to_project: Whether the produced layers join ``ctx.project``.
 
     Raises:
-        QgisSdkAlgorithmRejectedError: An input is unknown, missing or of the
+        QgisSdkAlgorithmRejectedError: An input field is missing or of the
             wrong kind; every reason is listed at once.
+        QgisSdkDeclarationError: The input is not the declared Schema, or the
+            result is not the declared output.
     """
     return _execute(
         InvokeRequest(
             _published_values.function,
             _published_values.ctx,
-            dict(_published_values.inputs),
+            _published_values.input,
             _published_values.progress,
             _published_values.cancellation,
             _published_values.add_to_project,
@@ -202,17 +217,26 @@ def invoke(_published_values):
 
 
 def _check_result(description: AlgorithmDescription, result: Any) -> None:
-    """Check the handler's result against the declared output kind."""
+    """Check the handler's result against the declared output Schema and kind."""
     kind = output_kinds()[description.result_kind]
+    if description.result_field is not None:
+        if not isinstance(result, description.result_type):
+            raise QgisSdkDeclarationError(
+                f"{description.id}: returned {type_name(type(result))}, not the "
+                f"declared {type_name(description.result_type)}"
+            )
+        value = getattr(result, description.result_field)
+    else:
+        value = result
     if kind.name == "outputMultilayer":
-        accepted = isinstance(result, tuple) and all(
-            isinstance(item, VectorLayerInfo) for item in result
+        accepted = isinstance(value, tuple) and all(
+            isinstance(item, VectorLayerInfo) for item in value
         )
     else:
-        accepted = isinstance(result, kind.accepted)
+        accepted = isinstance(value, kind.accepted)
     if not accepted:
         raise QgisSdkDeclarationError(
-            f"{description.id}: returned {type_name(type(result))}, not the "
+            f"{description.id}: returned {type_name(type(value))}, not the "
             f"declared {kind.result}"
         )
 

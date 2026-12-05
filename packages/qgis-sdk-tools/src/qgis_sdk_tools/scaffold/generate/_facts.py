@@ -60,8 +60,8 @@ from qgis_sdk import QgisSdkPlugin{ui_names}
 {algorithm_imports}from qgis_sdk.core import PluginContext
 {algorithm_models}{ui_imports}
 
-app = QgisSdkPlugin(id="{plugin}", title="{title}")
-{algorithm_providers}{ui_surfaces}
+app = QgisSdkPlugin(id="{plugin}", title="{title}"{algorithm_providers})
+{ui_surfaces}
 
 @app.action(id="ping", title="Ping")
 def ping(ctx: PluginContext, value: int) -> int:
@@ -123,15 +123,14 @@ class PingDialog(Dialog):
         answer = self.ctx.actions.ping(value=self.form.values()["value"])
         self.ctx.log.info("pong", value=answer)
 '''
-ALGORITHM_IMPORTS = """from qgis_sdk.algorithms import invoke
+ALGORITHM_IMPORTS = """from qgis_sdk.algorithms import algorithm, invoke
 """
-ALGORITHM_MODELS = """from qgis_sdk.models import CrsInput, LayerInput, Metres, VectorLayerInfo
+ALGORITHM_MODELS = """from qgis_sdk.declarations import Schema
+from qgis_sdk.models import CrsInput, LayerInput, Metres, VectorLayerInfo
 
 from . import algorithms
 """
-ALGORITHM_PROVIDERS = """
-app.add_provider(algorithms.provider)
-"""
+ALGORITHM_PROVIDERS = """, providers=[algorithms.provider]"""
 ALGORITHM_ACTION = '''
 
 @app.action(id="buffer", title="Buffer a layer")
@@ -143,11 +142,16 @@ def buffer(
 ) -> VectorLayerInfo:
     """Run the same algorithm the toolbox offers, from a native or web surface."""
     return invoke(
-        algorithms.buffer_layer, ctx, layer_id=layer_id,
-        distance_metres=distance_metres, working_crs=working_crs,
-    )
+        algorithms.buffer_layer,
+        ctx,
+        algorithms.BufferInput(
+            layer_id=layer_id,
+            distance_metres=distance_metres,
+            working_crs=working_crs,
+        ),
+    ).layer
 '''
-ALGORITHMS_MODULE = '''"""The Processing algorithms {title} owns (decision-42).
+ALGORITHMS_MODULE = '''"""The Processing algorithms {title} owns (decision-87).
 
 One provider, one function. The function binds typed inputs to the produced
 layer through the injected ``ctx.algorithms``; request validation and the
@@ -157,28 +161,42 @@ in-memory fake in a QGIS-free test and against Processing inside QGIS.
 
 from __future__ import annotations
 
+from qgis_sdk.algorithms import algorithm
 from qgis_sdk.core import AlgorithmContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.models import BufferRequest, CrsInput, LayerInput, Metres, VectorLayerInfo
 from qgis_sdk.providers import Provider
 
-provider = Provider(id="{plugin}", title="{title}")
+
+class BufferInput(Schema):
+    """What a buffer run takes: the layer, the distance and the working CRS."""
+
+    layer_id: LayerInput
+    distance_metres: Metres
+    working_crs: CrsInput
 
 
-@provider.algorithm(id="buffer", title="Buffer a layer in an explicit working CRS")
-def buffer_layer(
-    ctx: AlgorithmContext,
-    layer_id: LayerInput,
-    distance_metres: Metres,
-    working_crs: CrsInput,
-) -> VectorLayerInfo:
-    """Buffer ``layer_id`` by ``distance_metres`` inside the projected ``working_crs``."""
-    return ctx.algorithms.execute(
-        BufferRequest(
-            layer_id=layer_id,
-            distance_metres=distance_metres,
-            working_crs=working_crs,
+class BufferOutput(Schema):
+    """What a buffer run produces: the buffered layer."""
+
+    layer: VectorLayerInfo
+
+
+@algorithm(id="buffer", title="Buffer a layer in an explicit working CRS")
+def buffer_layer(ctx: AlgorithmContext, input: BufferInput) -> BufferOutput:
+    """Buffer ``input.layer_id`` by ``input.distance_metres`` inside ``input.working_crs``."""
+    return BufferOutput(
+        layer=ctx.algorithms.execute(
+            BufferRequest(
+                layer_id=input.layer_id,
+                distance_metres=input.distance_metres,
+                working_crs=input.working_crs,
+            )
         )
     )
+
+
+provider = Provider(id="{plugin}", title="{title}", algorithms=[buffer_layer])
 '''
 STARTER_TEST = '''"""Smoke tests for {title}. They need no QGIS install and no display.
 
@@ -261,7 +279,7 @@ def test_the_buffer_algorithm_asks_processing_for_exactly_the_request(tmp_path) 
         VectorLayerDeclaration,
     )
 
-    from {plugin}.algorithms import buffer_layer, provider
+    from {plugin}.algorithms import BufferInput, buffer_layer, provider
 
     scope = ResourceScope()
     layers = FakeLayers(scope)
@@ -293,8 +311,12 @@ def test_the_buffer_algorithm_asks_processing_for_exactly_the_request(tmp_path) 
     source = layers.open_vector(tmp_path / "points.gpkg")
 
     output = invoke(
-        buffer_layer, ctx, layer_id=source.id, distance_metres=25.0, working_crs="EPSG:3857"
-    )
+        buffer_layer,
+        ctx,
+        BufferInput(
+            layer_id=source.id, distance_metres=25.0, working_crs="EPSG:3857"
+        ),
+    ).layer
 
     assert provider.algorithms == (buffer_layer,)
     assert output.name == "buffer" and output.geometry_type == "polygon"

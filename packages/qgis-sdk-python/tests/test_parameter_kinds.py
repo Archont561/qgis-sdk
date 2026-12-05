@@ -12,9 +12,9 @@ from typing import Annotated, Literal
 
 import pytest
 from qgis_sdk._published import REQUIRED, published
-from qgis_sdk.algorithms import describe_algorithm, invoke, parameter_kind
+from qgis_sdk.algorithms import algorithm, describe_algorithm, invoke, parameter_kind
 from qgis_sdk.core import AlgorithmContext
-from qgis_sdk.declarations import QgisSdkDeclarationError
+from qgis_sdk.declarations import QgisSdkDeclarationError, Schema
 from qgis_sdk.declarations._describe import describe_plugin
 from qgis_sdk.declarations._plugin import action, plugin
 from qgis_sdk.models import (
@@ -37,28 +37,43 @@ from qgis_sdk.models import (
     VectorLayerInfo,
     parameter_kinds,
 )
-from qgis_sdk.providers import Provider
 from qgis_sdk.ui.form_fields import coerce_values, form_fields
 
-_CC_SPECS_classify_1 = (
-    ("ctx", AlgorithmContext, REQUIRED, "positional"),
-    ("layer", LayerInput, REQUIRED, "positional"),
-    ("attribute", FieldInput(of="layer"), REQUIRED, "positional"),
-    ("source", FileInput(filters=("*.csv",)), REQUIRED, "positional"),
-    ("folder", DirectoryInput(), REQUIRED, "positional"),
-    ("weight", Range(0.0, 1.0), REQUIRED, "positional"),
-    ("fill", Colour(), REQUIRED, "positional"),
-    ("mode", Literal["fast", "safe"], REQUIRED, "positional"),
-)
 
-_CC_SPECS_classify_2 = (
-    ("ctx", AlgorithmContext, REQUIRED, "positional"),
-    ("source", FileInput(), REQUIRED, "positional"),
-    ("folder", DirectoryInput(), REQUIRED, "positional"),
-    ("weight", Range(0.0, 1.0), REQUIRED, "positional"),
-    ("fill", Colour(), REQUIRED, "positional"),
-    ("mode", Literal["fast", "safe"], REQUIRED, "positional"),
-)
+class ClassifyInput(Schema):
+    """Every new parameter kind as one field, with its parent layer."""
+
+    layer: LayerInput
+    attribute: FieldInput(of="layer")
+    source: FileInput(filters=("*.csv",))
+    folder: DirectoryInput()
+    weight: Range(0.0, 1.0)
+    fill: Colour()
+    mode: Literal["fast", "safe"]
+
+
+class RejectionInput(Schema):
+    """The five kinds a wrong value is refused for, before anything runs."""
+
+    source: FileInput()
+    folder: DirectoryInput()
+    weight: Range(0.0, 1.0)
+    fill: Colour()
+    mode: Literal["fast", "safe"]
+
+
+class OrphanInput(Schema):
+    attribute: FieldInput(of="layer")
+
+
+class MisparentedInput(Schema):
+    name: str
+    attribute: FieldInput(of="name")
+
+
+class ClassifyOutput(Schema):
+    layer: VectorLayerInfo
+
 
 _CC_SPECS_paint_3 = (
     ("self", REQUIRED, REQUIRED, "positional"),
@@ -238,16 +253,9 @@ def test_a_field_input_names_the_layer_input_it_belongs_to() -> None:
 # -- the describer ----------------------------------------------------------
 
 
-def _provider() -> Provider:
-    return Provider(id="test", title="Test provider")
-
-
 def test_the_describer_reports_the_new_kinds() -> None:
-    provider = _provider()
-
-    @provider.algorithm
-    @published(_CC_SPECS_classify_1, returns=VectorLayerInfo)
-    def classify(_published_values): ...
+    @algorithm
+    def classify(ctx: AlgorithmContext, input: ClassifyInput) -> ClassifyOutput: ...
 
     description = describe_algorithm(classify)
 
@@ -265,24 +273,21 @@ def test_the_describer_reports_the_new_kinds() -> None:
 
 
 def test_a_field_input_of_an_unknown_or_non_layer_input_is_refused() -> None:
-    """The provider validates before it commits, so the refusal is at decoration."""
-    provider = _provider()
+    """The decorator validates before it marks, so the refusal is at decoration."""
 
     with pytest.raises(QgisSdkDeclarationError, match="attribute: of='layer' names no"):
 
-        @provider.algorithm
-        def orphan(
-            ctx: AlgorithmContext, attribute: FieldInput(of="layer")
-        ) -> VectorLayerInfo: ...
+        @algorithm
+        def orphan(ctx: AlgorithmContext, input: OrphanInput) -> ClassifyOutput: ...
 
     with pytest.raises(
         QgisSdkDeclarationError, match="attribute: of='name' names a string"
     ):
 
-        @provider.algorithm
+        @algorithm
         def misparented(
-            ctx: AlgorithmContext, name: str, attribute: FieldInput(of="name")
-        ) -> VectorLayerInfo: ...
+            ctx: AlgorithmContext, input: MisparentedInput
+        ) -> ClassifyOutput: ...
 
 
 def test_the_wire_annotation_rides_on_actions_too() -> None:
@@ -318,12 +323,10 @@ def _rejection_rig():
     from qgis_sdk.core import PluginContext, ResourceScope
     from qgis_sdk.testing import RecordingNotifications
 
-    provider = _provider()
     calls = []
 
-    @provider.algorithm
-    @published(_CC_SPECS_classify_2, returns=VectorLayerInfo)
-    def classify(_published_values):
+    @algorithm
+    def classify(ctx: AlgorithmContext, input: RejectionInput) -> ClassifyOutput:
         calls.append(1)
         raise AssertionError("never reached")
 
@@ -338,11 +341,13 @@ def test_invoke_checks_the_new_kinds_before_running_anything() -> None:
         invoke(
             classify,
             ctx,
-            source="/tmp/x",
-            folder=_ref("file"),
-            weight=2.0,
-            fill="red",
-            mode="slow",
+            RejectionInput(
+                source="/tmp/x",
+                folder=_ref("file"),
+                weight=2.0,
+                fill="red",
+                mode="slow",
+            ),
         )
     _invoke_checks_the_new_facts1(calls, refused.value.reasons)
 

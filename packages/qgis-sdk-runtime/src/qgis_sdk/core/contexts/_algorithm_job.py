@@ -25,7 +25,7 @@ class AlgorithmContext(Context):
 
     Built fresh for each invocation by :func:`qgis_sdk.algorithms.invoke` and
     thrown away afterwards (decision-11), and passed to the
-    ``@provider.algorithm`` function as its first argument (decision-42), so
+    ``@algorithm`` function as its first argument (decision-42), so
     no state carries from one run into the next. It is not a
     ``PluginContext``: no ``iface``, no dialogs, no GUI notifications - only
     what one execution legitimately needs. ``project`` is a capability so an
@@ -187,7 +187,7 @@ class JobContext(Context):
     worker that has not acknowledged cancellation would be exactly the
     teardown decision-21 forbids. ``workers``, ``network``, ``algorithms`` and
     ``project`` are capabilities: ``await ctx.workers.offload(work)`` on a host
-    without a pool fails by name, and so does ``invoke(buffer, ctx, ...)`` on
+    without a pool fails by name, and so does ``invoke(buffer, ctx, input)`` on
     a host without Processing (decision-42).
 
     Args:

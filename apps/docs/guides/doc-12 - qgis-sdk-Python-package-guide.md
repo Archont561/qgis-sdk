@@ -178,7 +178,7 @@ and carries no promise.
 | Module | Tier | Public names | Deprecated |
 | :-- | :-- | :-- | :-- |
 | `qgis_sdk` | stable | 11 | 0 |
-| `qgis_sdk.algorithms` | stable | 11 | 0 |
+| `qgis_sdk.algorithms` | stable | 12 | 0 |
 | `qgis_sdk.app` | stable | 13 | 0 |
 | `qgis_sdk.batch` | stable | 10 | 0 |
 | `qgis_sdk.bindings` | stable | 14 | 0 |
@@ -344,10 +344,10 @@ The public `qgis_sdk.models`, `qgis_sdk.services`, and `qgis_sdk.core` modules i
 | `models` | `QgisSdkError`, `QgisSdkScopeClosedError`, `QgisSdkUnsupportedCapabilityError`, `QgisSdkOptionalDependencyError`, `QgisSdkValidationIssue`, and safe `QgisSdkContractValidationError` metadata; the algorithm requests `BufferRequest` and `CentroidRequest` with their refusals `QgisSdkAlgorithmRejectedError` and `QgisSdkAlgorithmCancelledError`; the parameter aliases `LayerInput`, `CrsInput`, `Metres`, `FileInput(filters=)`, `DirectoryInput()`, `FieldInput(of=)`, `Range(min, max)`, `Colour()` over the markers `LayerParameter`, `CrsParameter`, `MetresParameter`, `FileParameter`, `DirectoryParameter`, `FieldParameter`, `RangeParameter`, `ColourParameter`, the registry `parameter_kinds()`/`ParameterKind`, and the branded `FileRef` with its `FILE_REF` schema |
 | `services` | Structural `Notifications`, `ViewControl`, `Progress`, `Cancellation`, `DesktopAccess`, `Layers`, `Project`, `Settings`, `Styles`, `Algorithms`, `Workers` and `Processing` protocols; implementations are supplied by the host or by tests |
 | `core` | `PluginContext`, `UiContext`, `AlgorithmContext`, `JobContext`, `WorkerContext`, one frozen slots record per context for the services it carries (`PluginServices`, `UiServices`, `AlgorithmServices`, `JobServices`; `ServerServices` lives in `qgis_sdk.server`), `Host`, `ResourceScope`, `PluginRuntime`, and lifecycle errors; a context reports the host that built it as `ctx.host` (`desktop`, `server`, `app`) instead of inferring one from an `iface` (decision-52) |
-| `algorithms` | `describe_algorithm`, `invoke` and `AlgorithmDescription` for functions declared with `@provider.algorithm`, plus `parameter_kind` - which host parameter an input annotation deserves; input and result schemas come from the same generator the plugin declarations use |
+| `algorithms` | `@algorithm`, `describe_algorithm`, `invoke` and `AlgorithmDescription` for functions declared with it, plus `parameter_kind` - which host parameter an input field annotation deserves; input and result schemas come from the same generator the plugin declarations use |
 | `processing` | The generated Processing registry (decision-64): `native`, `qgis`, `gdal`, `p3d`, `pdal` modules of `TypedDict` shapes, request classes and `REGISTRY`; `codegen` (the pure emitters), `snapshot` (`core_catalogue()`), `runs` (request coercion and destination allocation); the models (`AlgorithmInfo`, `AlgorithmRun`, `RunResult`, `validate_parameters`) live in `qgis_sdk.models` |
 | `jobs` | `@job`, `describe_job`, `JobService`, `JobHandle`, `JobStatus`, `JobSubscription`, `Jobs` and `JobRegistry` - scoped local jobs over the step scheduler, named by the plugin's `jobs` declaration, with typed handles and owner-bound delivery |
-| `providers` | `Provider` and `@provider.algorithm`, `ProviderDescription`, and `declared_providers` - providers explicitly added to an application |
+| `providers` | `Provider` with its explicit `algorithms=[...]` assembly, `ProviderDescription`, and `declared_providers` - providers explicitly added to an application |
 | `ui` | `form_fields` and `coerce_values` - the QGIS-free rules that turn a declared action into renderable fields and submitted values back into Python types |
 | `testing` | The fakes and their declarations: `FakeLayers` with `register(VectorLayerDeclaration)`, `register_layer(OtherLayerDeclaration)` and `register_annotation`, `FakeAlgorithms` over one `FakeAlgorithmSetup` with `declare_output(DeclaredOutput)` and `FakeConnections` with `ConnectionDeclaration` |
 
@@ -1494,31 +1494,41 @@ same class over a private authority, with `granted` listing its live refs.
 ## Processing algorithms and safe outputs
 
 `qgis_sdk.algorithms` is the authoring surface
-[decision-42](../../../backlog/decisions/decision-42%20-%20Declare-algorithms-as-plain-functions-on-providers-the-plugin-owns.md)
-settled on: an algorithm is a plain function declared on a `Provider`, the
-same discipline as a `@job`. Its first parameter is the
-`AlgorithmContext` the runtime injects, the remaining parameters are typed
-keyword inputs, and it returns the `VectorLayerInfo` of the layer it produced. Describing one never
-calls it, and every invocation builds a **fresh** context over a child scope
-that is closed again when the invocation ends:
+[decision-87](../../../backlog/decisions/decision-87%20-%20One-action-decorator-declared-events-and-flat-explicit-Plugin-registration.md)
+settled on: an algorithm is a plain function under a standalone `@algorithm`
+decorator - the injected `AlgorithmContext`, one input `Schema`, a required
+output `Schema` (a missing result type is refused). Each field maps to one
+host parameter, and the first output field is what the host publishes.
+Describing one never calls it, and every invocation builds a **fresh**
+context over a child scope closed when the invocation ends:
 
 ```python
-from qgis_sdk.algorithms import describe_algorithm, invoke
+from qgis_sdk.algorithms import algorithm, describe_algorithm, invoke
 from qgis_sdk.core import AlgorithmContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.models import BufferRequest, CrsInput, LayerInput, Metres, VectorLayerInfo
 from qgis_sdk.providers import Provider
 
-tools = Provider(id="field_tools", title="Field tools")
+class BufferInput(Schema):
+    layer_id: LayerInput
+    distance: Metres
+    crs: CrsInput
 
+class BufferOutput(Schema):
+    layer: VectorLayerInfo
 
-@tools.algorithm(title="Buffer in a projected CRS", group="Geometry")
-def buffer(
-    ctx: AlgorithmContext, layer_id: LayerInput, distance: Metres, crs: CrsInput
-) -> VectorLayerInfo:
-    return ctx.algorithms.execute(
-        BufferRequest(layer_id=layer_id, distance_metres=distance, working_crs=crs)
+@algorithm(title="Buffer in a projected CRS", group="Geometry")
+def buffer(ctx: AlgorithmContext, input: BufferInput) -> BufferOutput:
+    return BufferOutput(
+        layer=ctx.algorithms.execute(
+            BufferRequest(
+                layer_id=input.layer_id, distance_metres=input.distance,
+                working_crs=input.crs,
+            )
+        )
     )
 
+tools = Provider(id="field_tools", title="Field tools", algorithms=[buffer])
 
 described = describe_algorithm(buffer)
 print(described.qualified_id, described.kinds, described.required)
@@ -1527,7 +1537,7 @@ print(described.qualified_id, described.kinds, described.required)
 
 ### How do I run one from a context?
 
-`invoke(function, ctx, **inputs)` runs one from the context the caller already
+`invoke(function, ctx, input)` runs one from the context the caller already
 holds - the `PluginContext` of an action or the `AlgorithmContext` of another
 algorithm. A `@job` body cannot: it runs on a worker, so its `WorkerContext`
 carries neither `algorithms` nor `project` (decision-65) - invoke the algorithm
@@ -1538,9 +1548,9 @@ and adds the output to `ctx.project` after success:
 ```python
 # inside an @app.action function
 output = invoke(
-    buffer, ctx, layer_id=source_id, distance=500.0, crs="EPSG:3857"
-)
-# invoke already added `output` to the project - after success only.
+    buffer, ctx, BufferInput(layer_id=source_id, distance=500.0, crs="EPSG:3857")
+).layer
+# invoke already added the produced layer to the project - after success only.
 ```
 
 `progress=` and `cancellation=` left out are inherited from a job or algorithm
@@ -1549,21 +1559,21 @@ context has neither, and the call runs silently and uncancelled.
 `add_to_project=False` is for a caller that owns the destination itself: the
 Processing bridge hands the layer to a feature sink, and the reference workflow
 styles the output before presenting it. A context without the service a call
-needs refuses by name (`QgisSdkUnsupportedCapabilityError("algorithms")`)
-before anything runs.
+needs refuses by name (`QgisSdkUnsupportedCapabilityError("algorithms")`).
 
 No execution context is injected at decoration time, so a unit test needs no runner: call
-`buffer(fake_context, layer_id=..., distance=..., crs=...)` with an
+`buffer(fake_context, BufferInput(...))` with an
 `AlgorithmContext` built over the `qgis_sdk.testing` fakes.
 
 ### What does the description carry?
 
-The input schemas come from the same `qgis_sdk.declarations` generator that
+The input fields come from the same `qgis_sdk.declarations` generator that
 describes plugin actions, so an algorithm's inputs are held to one documented
 typing subset. `AlgorithmDescription` carries `parameters`, `required`,
-`annotations`, `kinds` (input name to host parameter kind), `inputs_schema`,
-`result_type` / `result_schema`, `group`, `provider_id` and `qualified_id`;
-`to_dict()["inputs"]` is the object schema itself.
+`annotations`, `kinds` (input name to host parameter kind), `input_type`,
+`inputs_schema`, `result_type` / `result_field` / `result_schema`, `group`,
+`provider_id` and `qualified_id`; `to_dict()["inputs"]` is the object schema
+itself.
 
 ### Safe outputs
 
@@ -2856,8 +2866,9 @@ algorithms visible. Add it explicitly to the application:
 
 ```python
 from qgis_sdk import QgisSdkPlugin
-app = QgisSdkPlugin(id="field_tools", title="Field tools")
-app.add_provider(tools)  # a Provider declared in your algorithms module
+app = QgisSdkPlugin(
+    id="field_tools", title="Field tools", providers=[tools]
+)  # a Provider declared in your algorithms module
 ```
 
 In QGIS, startup registers the owned providers with Processing and unload removes
@@ -4885,16 +4896,15 @@ are how it still ships.
 
 ## Next minor (unreleased) migration notes
 
-This section is renamed to the version when the release ships. It carries what
-breaks before then; the first entry is the placement half of
+Renamed to the version when the release ships; it carries what breaks
+before then. The first entry is the placement half of
 [decision-87](../../../backlog/decisions/decision-87%20-%20One-action-decorator-declared-events-and-flat-explicit-Plugin-registration.md).
 
-**Placement lives on the action, and only there.** The `menu=`, `toolbar=`
+**Placement lives only on the action.** The `menu=`, `toolbar=`
 and `shortcut=` action parameters are dropped; placement is the standalone
 `@menu(path)`, `@toolbar(icon=, text=)` and `@shortcut(keys)` decorators
-stacked on the `@app.action` they place. What breaks a 0.11 plugin is the
-other half: a decorator on a surface or a provider used to place that surface,
-and now refuses at construction.
+stacked on the `@app.action` they place. A decorator on a surface or a
+provider used to place that surface now refuses at construction.
 
 | 0.11.0 form | Next minor form |
 | :-- | :-- |
@@ -4903,14 +4913,25 @@ and now refuses at construction.
 | `@menu(...)` on a provider | on an action of the application |
 
 An application refuses at construction when placement sits on a declaration it
-does not list in `actions=`, on a surface, or on a provider. Decoration still
-creates no QAction at import; the host builds the menus, toolbars and shortcuts
-when it starts.
+does not list in `actions=`, on a surface, or on a provider. Decoration creates no
+QAction at import; the host builds menus, toolbars and shortcuts when it
+starts.
 
-**The opener is renamed.** `ctx.ui.open(...)` becomes `ctx.ui.show(...)`, which
-also windows a built tree as an ephemeral window, and `app.add_surface(...)`
-becomes `app.surface(...)`; a surface class stays a `Dialog`/`Dock` imported
-and opened by an action, never an action itself.
+**The opener is renamed.** `ctx.ui.open(...)` becomes `ctx.ui.show(...)`
+(which also windows a built tree), and `app.add_surface(...)` becomes
+`app.surface(...)`; a surface stays a `Dialog`/`Dock` opened by an action,
+never an action itself.
+
+**Algorithms are assembled like the application.** `@algorithm` decorates a
+plain `(ctx, input) -> Schema` function; the provider and the application list
+what they own at construction:
+
+| 0.11.0 form | Next minor form |
+| :-- | :-- |
+| `@provider.algorithm(id=..., group=...)` on `def f(ctx, layer=..., ...)` | `@algorithm(id=..., group=...)` on `def f(ctx, input: SomeInput) -> SomeOutput` with input and output `Schema` classes |
+| `Provider(id=..., title=...)` plus the decorator per function | `Provider(id=..., title=..., algorithms=[f, ...])`, validated atomically at construction |
+| `app.add_provider(tools)` | `providers=[tools]` on the `QgisSdkPlugin(...)` constructor |
+| `invoke(f, ctx, layer_id=..., ...)` | `invoke(f, ctx, SomeInput(layer_id=...))` - the input Schema instance |
 
 ## 0.2.0 migration notes
 
@@ -5790,8 +5811,8 @@ and turn each action or stream method into a module function registered with
 `ctx: PluginContext` argument and use `ctx` rather than `self.ctx`. Actions
 and streams need explicit IDs and titles; plugin metadata can default from the
 module, but explicit stable IDs are recommended. Register surfaces with
-`@app.surface` or `app.surface(...)` and providers with `app.add_provider(...)`;
-compose other `QgisSdkPlugin` objects using `app.include(child)`. Change the manifest and bridge generation target from
+`@app.surface` or `app.surface(...)` and providers with `providers=[...]` at
+construction; compose other `QgisSdkPlugin` objects using `app.include(child)`. Change the manifest and bridge generation target from
 `module:Class` to `module:app`, and use `describe(app)` or `app.describe()`.
 `PluginRuntime`, `DesktopLifecycleAdapter`, `create_class_factory` and
 `describe_bindings` now take an application rather than a plugin class;

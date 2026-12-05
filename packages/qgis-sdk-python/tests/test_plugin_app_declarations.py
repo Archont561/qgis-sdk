@@ -120,9 +120,12 @@ def _lowered_surface_runtime():
         def build(self, ctx) -> object:
             return object()
 
-    app = QgisSdkPlugin(id="survey.plugin", title="Survey")
+    app = QgisSdkPlugin(
+        id="survey.plugin",
+        title="Survey",
+        providers=[Provider(id="survey", title="Survey")],
+    )
     app.surface(ReportDialog)
-    app.add_provider(Provider(id="survey", title="Survey"))
     scope = ResourceScope()
     ctx = PluginContext(
         RecordingNotifications(scope),

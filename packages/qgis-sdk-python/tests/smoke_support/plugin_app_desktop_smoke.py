@@ -132,7 +132,11 @@ calls = []
 closed = []
 wire_results = []
 capability_results = []
-app = QgisSdkPlugin(id="application.NAME", title="Application NAME")
+app = QgisSdkPlugin(
+    id="application.NAME",
+    title="Application NAME",
+    providers=[Provider(id="applicationproofNAME", title="Application NAME")],
+)
 
 @app.surface
 class Detail(Dialog):
@@ -153,7 +157,7 @@ class Report(Dialog):
     def on_close(self):
         closed.append(True)
 
-app.add_provider(Provider(id="applicationproofNAME", title="Application NAME"))
+
 
 @toolbar
 @menu("Plugins/Application NAME")

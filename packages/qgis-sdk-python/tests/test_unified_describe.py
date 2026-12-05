@@ -16,6 +16,10 @@ class ValueInput(Schema):
     value: int
 
 
+class LayerOut(Schema):
+    layer: VectorLayerInfo
+
+
 class _CcState:
     """A mutable record shared by the phases of one long function."""
 
@@ -77,12 +81,13 @@ def _cc_test_action_desc_p3(_s):
 
 def test_describe_and_method_describe_plugin_and_algorithm_without_running() -> None:
     from qgis_sdk import describe
+    from qgis_sdk.algorithms import algorithm
 
-    provider = Provider(id="tools", title="Tools")
-
-    @provider.algorithm(id="buffer")
-    def buffer(ctx: AlgorithmContext, distance: float) -> VectorLayerInfo:
+    @algorithm(id="buffer")
+    def buffer(ctx: AlgorithmContext, input: ValueInput) -> LayerOut:
         raise AssertionError("description must not run the handler")
+
+    Provider(id="tools", title="Tools", algorithms=[buffer])
 
     app = QgisSdkPlugin(id="sample", title="Sample")
 

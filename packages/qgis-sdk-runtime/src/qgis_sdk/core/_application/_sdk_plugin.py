@@ -137,14 +137,6 @@ class _QgisSdkPluginMixin1:
         self._surfaces.append(surface)
         return surface
 
-    def add_provider(self, provider: Provider) -> None:
-        """Register a Processing provider.
-
-        Args:
-            provider: The Processing provider to register.
-        """
-        self._providers.append(provider)
-
     def describe(self) -> PluginDescription:
         return describe_lowered_plugin(self._plugin_class())
 

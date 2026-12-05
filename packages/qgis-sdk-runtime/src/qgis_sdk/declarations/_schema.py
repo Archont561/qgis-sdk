@@ -44,7 +44,10 @@ def resolved_schema_fields(cls: type, path: str) -> dict[str, Any]:
 
     names = schema_fields(cls)
     try:
-        resolved = get_type_hints(cls)
+        # include_extras keeps the Annotated markers (LayerInput, Metres, ...)
+        # a field's type carries, the way resolve_hints keeps them on a
+        # function's parameters.
+        resolved = get_type_hints(cls, include_extras=True)
     except Exception as error:
         raise QgisSdkDeclarationError(
             f"{path}: cannot resolve the contract's annotations: {error}"

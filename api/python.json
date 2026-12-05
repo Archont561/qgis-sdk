@@ -236,15 +236,16 @@
     "qgis_sdk.algorithms": {
       "names": {
         "ALGORITHM_ATTRIBUTE": "str",
-        "AlgorithmDeclaration": "(id: str, title: str, provider_id: str, group: str | None) -> None",
-        "AlgorithmDescription": "(id: str, title: str, provider_id: str, group: str | None, parameters: tuple[str, ...], required: tuple[str, ...], kinds: dict[str, str], annotations: dict[str, Any], result_type: Any, result_kind: str, inputs_schema: dict[str, Any], result_schema: dict[str, Any], schema_version: int = 1) -> None",
+        "AlgorithmDeclaration": "(id: str, title: str, provider_id: str | None = None, group: str | None = None) -> None",
+        "AlgorithmDescription": "(id: str, title: str, provider_id: str | None, group: str | None, parameters: tuple[str, ...], required: tuple[str, ...], kinds: dict[str, str], annotations: dict[str, Any], input_type: Any, result_type: Any, result_kind: str, result_field: str | None, inputs_schema: dict[str, Any], result_schema: dict[str, Any], schema_version: int = 1) -> None",
         "CRS_PARAMETER": "str",
         "LAYER_PARAMETER": "str",
         "METRES_PARAMETER": "str",
+        "algorithm": "(function: Callable[..., Any] | None = None, *id: str | None = None, title: str | None = None, group: str | None = None) -> Any",
         "describe_algorithm": "(function: Callable[..., Any]) -> AlgorithmDescription",
         "describe_declared_algorithm": "(function: Callable[..., Any], declared: AlgorithmDeclaration) -> AlgorithmDescription",
         "input_refusal": "(name: str, kind: Any, annotation: Any, value: Any) -> str | None",
-        "invoke": "(function: Callable[..., Any], ctx: PluginContext | JobContext | AlgorithmContext, *progress: Progress | None = None, cancellation: Cancellation | None = None, add_to_project: bool = True, **inputs: Any) -> VectorLayerInfo | RasterLayerInfo | FileRef | float | str | bool | tuple[VectorLayerInfo, ...]",
+        "invoke": "(function: Callable[..., Any], ctx: PluginContext | JobContext | AlgorithmContext, input: Schema, *progress: Progress | None = None, cancellation: Cancellation | None = None, add_to_project: bool = True) -> Any",
         "parameter_kind": "(path: str, annotation: Any) -> str"
       },
       "tier": "stable"
@@ -782,7 +783,7 @@
         "CRS_PARAMETER": "str",
         "LAYER_PARAMETER": "str",
         "METRES_PARAMETER": "str",
-        "Provider": "(*id: str, title: str) -> None",
+        "Provider": "(*id: str, title: str, algorithms: Iterable[Callable[..., Any]] = ...) -> None",
         "ProviderDescription": "(id: str, title: str, algorithms: tuple[AlgorithmDescription, ...], schema_version: int = 1) -> None"
       },
       "tier": "stable"

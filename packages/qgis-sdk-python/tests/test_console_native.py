@@ -100,12 +100,34 @@ def _cc_test_a_handle_dr_p4(_s):
 
 _CC_TEXT_1 = """
 from qgis_sdk import QgisSdkPlugin
+from qgis_sdk.algorithms import algorithm
 from qgis_sdk.core import AlgorithmContext, PluginContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.models import LayerInput, VectorLayerInfo
 from qgis_sdk.providers import Provider
 from qgis_sdk.ui import Dialog
 
-app = QgisSdkPlugin(id="console_tools", title="Console tools")
+
+class CentroidInput(Schema):
+    layer_id: LayerInput
+
+
+class CentroidOutput(Schema):
+    layer: VectorLayerInfo
+
+
+@algorithm(id="centroid", title="Centroid")
+def centroid(ctx: AlgorithmContext, input: CentroidInput) -> CentroidOutput:
+    from qgis_sdk.models import CentroidRequest
+
+    return CentroidOutput(
+        layer=ctx.algorithms.execute(CentroidRequest(layer_id=input.layer_id))
+    )
+
+
+provider = Provider(id=PACKAGE_ID, title="Console tools", algorithms=[centroid])
+
+app = QgisSdkPlugin(id="console_tools", title="Console tools", providers=[provider])
 
 
 class BufferDialog(Dialog):
@@ -118,18 +140,6 @@ class BufferDialog(Dialog):
 
 
 app.surface(BufferDialog)
-
-provider = Provider(id=PACKAGE_ID, title="Console tools")
-
-
-@provider.algorithm(id="centroid", title="Centroid")
-def centroid(ctx: AlgorithmContext, layer_id: LayerInput) -> VectorLayerInfo:
-    from qgis_sdk.models import CentroidRequest
-
-    return ctx.algorithms.execute(CentroidRequest(layer_id=layer_id))
-
-
-app.add_provider(provider)
 
 
 @app.action(id="count", title="Count")

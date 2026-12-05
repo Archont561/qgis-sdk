@@ -29,6 +29,10 @@ class ValueInput(Schema):
     value: int
 
 
+class LayerOut(Schema):
+    layer: VectorLayerInfo
+
+
 def suffix(cls: Any) -> str:
     return hashlib.sha256(f"{cls.__module__}.{cls.__qualname__}".encode()).hexdigest()[
         :6
@@ -105,15 +109,17 @@ def test_a_stream_without_an_id_is_named_after_its_method() -> None:
 
 
 def test_jobs_derive_their_ids_with_a_suffix_and_provider_algorithms_without() -> None:
-    mine = Provider(id="mine", title="Mine")
+    from qgis_sdk.algorithms import algorithm
 
-    @mine.algorithm
-    def smooth_geometries(ctx: AlgorithmContext) -> VectorLayerInfo:
+    @algorithm
+    def smooth_geometries(ctx: AlgorithmContext, input: ValueInput) -> LayerOut:
         raise AssertionError("never run")
 
-    @mine.algorithm(group="Geometry")
-    def buffer(ctx: AlgorithmContext) -> VectorLayerInfo:
+    @algorithm(group="Geometry")
+    def buffer(ctx: AlgorithmContext, input: ValueInput) -> LayerOut:
         raise AssertionError("never run")
+
+    mine = Provider(id="mine", title="Mine", algorithms=[smooth_geometries, buffer])
 
     @job(title="Sum")
     def add_numbers(ctx: WorkerContext, input: ValueInput) -> int:
