@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import pytest
+from qgis_sdk.declarations import Schema
 
 
 def _a_finished_task_outlives_facts1(app, deadline, workers):
@@ -50,6 +51,14 @@ DEADLINE_SECONDS = 10.0
 class Total:
     total: int
     thread: int
+
+
+class CountInput(Schema):
+    count: int
+
+
+class Empty(Schema):
+    pass
 
 
 @pytest.fixture(scope="module")
@@ -94,13 +103,13 @@ def _count_job(started, release, bodies):
     """The counted body: it waits on the GUI tick, then reports each step."""
 
     @job(id="task.count", title="Count in the task bar")
-    def count(ctx: WorkerContext, count: int) -> Total:
+    def count(ctx: WorkerContext, input: CountInput) -> Total:
         bodies.append(threading.get_ident())
         started.set()
         release.wait(5)
-        for step in range(1, count + 1):
-            ctx.progress.report(step / count)
-        return Total(total=count, thread=threading.get_ident())
+        for step in range(1, input.count + 1):
+            ctx.progress.report(step / input.count)
+        return Total(total=input.count, thread=threading.get_ident())
 
     return count
 
@@ -130,7 +139,7 @@ def _progress_run(app, jobs, workers, fractions, release):
     """Run the progress body with the manager's signal connected for this test."""
 
     @job(id="task.progress", title="Report progress")
-    def progress_job(ctx: WorkerContext) -> Total:
+    def progress_job(ctx: WorkerContext, input: Empty) -> Total:
         ctx.progress.report(0.25)
         ctx.progress.report(0.5)
         release.wait(5)
@@ -160,12 +169,12 @@ def _cooperative_job(started, release, observed, threads):
     """A body that observes its cancellation request before it finishes."""
 
     @job(id="task.cooperative", title="Cooperative")
-    def cooperative(ctx: WorkerContext, count: int) -> Total:
+    def cooperative(ctx: WorkerContext, input: CountInput) -> Total:
         threads.append(threading.get_ident())
         started.set()
         release.wait(5)
         observed.append(ctx.cancellation.is_cancelled())
-        return Total(total=count, thread=threading.get_ident())
+        return Total(total=input.count, thread=threading.get_ident())
 
     return cooperative
 
@@ -181,13 +190,13 @@ def _hold_and_queued(ran, gate):
     """One body holds the only worker; the second stays queued behind it."""
 
     @job(id="task.hold", title="Hold the manager")
-    def hold(ctx: WorkerContext) -> Total:
+    def hold(ctx: WorkerContext, input: Empty) -> Total:
         ran.append("hold")
         gate.wait(5)
         return Total(total=0, thread=threading.get_ident())
 
     @job(id="task.queued", title="Queued behind it")
-    def queued(ctx: WorkerContext) -> Total:
+    def queued(ctx: WorkerContext, input: Empty) -> Total:
         ran.append("queued")
         return Total(total=0, thread=threading.get_ident())
 
@@ -271,7 +280,7 @@ def test_a_finished_task_outlives_its_own_completion_callback(
     """
 
     @job(id="task.lifetime", title="Lifetime")
-    def lifetime(ctx: WorkerContext) -> Total:
+    def lifetime(ctx: WorkerContext, input: Empty) -> Total:
         return Total(total=1, thread=threading.get_ident())
 
     handle = jobs.bind(lifetime).delay()
@@ -329,13 +338,13 @@ def test_jobs_after_runs_the_dependent_body_only_once_the_prerequisite_succeeded
     order: list[str] = []
 
     @job(id="task.first", title="First")
-    def first(ctx: WorkerContext) -> Total:
+    def first(ctx: WorkerContext, input: Empty) -> Total:
         time.sleep(0.05)
         order.append("first")
         return Total(total=1, thread=threading.get_ident())
 
     @job(id="task.second", title="Second")
-    def second(ctx: WorkerContext) -> Total:
+    def second(ctx: WorkerContext, input: Empty) -> Total:
         order.append("second")
         return Total(total=2, thread=threading.get_ident())
 
@@ -360,11 +369,11 @@ def test_a_failed_prerequisite_fails_the_dependent_job_without_running_it(
     ran: list[str] = []
 
     @job(id="task.boom", title="Boom")
-    def boom(ctx: WorkerContext) -> Total:
+    def boom(ctx: WorkerContext, input: Empty) -> Total:
         raise ValueError("no precondition")
 
     @job(id="task.never", title="Never")
-    def never(ctx: WorkerContext) -> Total:
+    def never(ctx: WorkerContext, input: Empty) -> Total:
         ran.append("never")
         return Total(total=0, thread=threading.get_ident())
 

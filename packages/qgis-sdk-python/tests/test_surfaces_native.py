@@ -140,6 +140,7 @@ from dataclasses import dataclass
 
 from qgis_sdk import QgisSdkPlugin, menu, shortcut, toolbar
 from qgis_sdk.core import PluginContext, PluginServices, ResourceScope, WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import JobHandle, JobService, job
 from qgis_sdk.testing import FakeFiles, FakeWorkers, RecordingNotifications
 
@@ -167,10 +168,15 @@ class Total:
     total: int
 
 
+class SumInput(Schema):
+    a: int
+    b: int
+
+
 @job(id="slow_sum", title="Slow sum")
-def slow_sum(ctx: WorkerContext, a: int, b: int) -> Total:
+def slow_sum(ctx: WorkerContext, input: SumInput) -> Total:
     ctx.progress.report(0.5)
-    return Total(total=a + b)
+    return Total(total=input.a + input.b)
 
 
 def build_context(iface: object) -> PluginContext:

@@ -164,6 +164,23 @@ class StreamDescription:
 
 
 @dataclass(frozen=True)
+class EventDescription:
+    """The id and payload schema of a declared event contract.
+
+    Attributes:
+        id: The event's identifier.
+        payload: The JSON schema of the instance's fields.
+    """
+
+    id: str
+    payload: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the transport representation."""
+        return {"id": self.id, "payload": self.payload}
+
+
+@dataclass(frozen=True)
 class PluginDescription:
     """Version 1 description, independent of SDK and future bridge versions.
 
@@ -174,6 +191,7 @@ class PluginDescription:
         schema_version: The schema it speaks, so a host can refuse an unknown one.
         streams: Every stream the plugin declares.
         bindings: Host bindings from unified introspection, beside the wire.
+        events: Every event contract reached through action subscriptions.
     """
 
     id: str
@@ -181,6 +199,7 @@ class PluginDescription:
     actions: tuple[ActionDescription, ...]
     schema_version: int = PLUGIN_DESCRIPTION_SCHEMA_VERSION
     streams: tuple[StreamDescription, ...] = ()
+    events: tuple[EventDescription, ...] = ()
     # Unified introspection may attach host bindings without altering the wire.
     bindings: Any = field(default=None, repr=False, compare=False)
 
@@ -192,6 +211,7 @@ class PluginDescription:
             "title": self.title,
             "actions": [action.to_dict() for action in self.actions],
             "streams": [item.to_dict() for item in self.streams],
+            "events": [item.to_dict() for item in self.events],
         }
 
     def to_json(self) -> str:

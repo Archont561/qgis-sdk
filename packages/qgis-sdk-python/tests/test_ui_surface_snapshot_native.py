@@ -25,7 +25,7 @@ from qgis_sdk.bindings import _describe_lowered_bindings as describe_bindings
 from qgis_sdk.core import PluginContext, PluginRuntime, ResourceScope
 from qgis_sdk.declarations._plugin import action, plugin
 from qgis_sdk.models import QgisSdkUiError
-from qgis_sdk.ui import Column, Dialog, Dock, Number, RunButton, canonical_json
+from qgis_sdk.ui import Button, Column, Dialog, Dock, Number, canonical_json
 
 
 class BufferDialog(Dialog):
@@ -36,7 +36,7 @@ class BufferDialog(Dialog):
             "root",
             [
                 Number("distance"),
-                RunButton("run", "buffer", values=lambda: {"distance": 2}),
+                Button("run"),
             ],
         )
 

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from qgis_sdk.models import QgisSdkUiError
 from qgis_sdk.ui.components import Component, Container
+from qgis_sdk.ui.components._base._signal import Signal
 
 from ._types import ON_SIGNALS, QT_CHANGED, QT_SIGNALS, Wire
 
@@ -48,6 +49,8 @@ def _cc_connection_p2(_s):
                 f"{_s.node.name!r} has no such signal"
             )
         _s.listener = _adapt(_s.method)
+        if isinstance(_s.subscribe_method, Signal):
+            return _CcReturn(lambda: _s.subscribe_method.subscribe(_s.listener))
         return _CcReturn(lambda: _s.subscribe_method(_s.listener))
     _s.qt_signal = _qt_signal(_s.node, _s.signal)
 

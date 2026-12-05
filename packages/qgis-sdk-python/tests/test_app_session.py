@@ -17,6 +17,7 @@ from qgis_sdk import QgisSdkPlugin
 from qgis_sdk import app as app_module
 from qgis_sdk.app import AppSession, QgisSdkAppError, parse_argv, run
 from qgis_sdk.core import Host, PluginContext, WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import JobStatus, job
 from qgis_sdk.models import QgisSdkUnsupportedCapabilityError
 from qgis_sdk.testing import FakeAppBackend, FakeLoop, FakeWorkers
@@ -25,10 +26,14 @@ from qgis_sdk.ui import Dialog
 # -- the plugin every test runs ----------------------------------------------------
 
 
+class ValueInput(Schema):
+    value: int
+
+
 @job(id="demo.slow", title="Slow work")
-def slow(ctx: WorkerContext, value: int) -> int:
+def slow(ctx: WorkerContext, input: ValueInput) -> int:
     """A job that finishes only when the test lets the worker run."""
-    return value
+    return input.value
 
 
 class Details(Dialog):

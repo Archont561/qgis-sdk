@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from qgis_sdk.core import WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import job
 from qgis_sdk.models import (
     AlgorithmRun,
@@ -170,6 +171,12 @@ def run_batch_items(
     return tuple(results)
 
 
+class BatchInput(Schema):
+    """The submitted fields of one batch run (decision-87's job contract)."""
+
+    runs: tuple[BatchItem, ...]
+
+
 def batch_body(backend: Any) -> Callable[..., Any]:
     """The ``@job`` body of one batch run, as a declaration.
 
@@ -179,10 +186,10 @@ def batch_body(backend: Any) -> Callable[..., Any]:
     """
 
     @job(id=BATCH_JOB_ID, title="Run algorithm batch")
-    def body(ctx: WorkerContext, runs: tuple[BatchItem, ...]) -> tuple[RunResult, ...]:
+    def body(ctx: WorkerContext, input: BatchInput) -> tuple[RunResult, ...]:
         return run_batch_items(
             backend,
-            [item.to_run() for item in runs],
+            [item.to_run() for item in input.runs],
             progress=ctx.progress,
             cancellation=ctx.cancellation,
         )

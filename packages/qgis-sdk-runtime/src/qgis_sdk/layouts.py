@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Unpack
 
 from qgis_sdk.core import WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import JobHandle, JobService, job
 from qgis_sdk.models import (
     LAYOUT_FORMATS,
@@ -310,6 +311,18 @@ class LayoutService:
         return Path(self._files.resolve(ref, operation=operation))
 
 
+class ExportInput(Schema):
+    """The submitted fields of one layout export (decision-87's contract)."""
+
+    request: LayoutRequest
+
+
+class AtlasInput(Schema):
+    """The submitted fields of one atlas run (decision-87's contract)."""
+
+    request: AtlasRequest
+
+
 def _export_body(backend: LayoutBackend, layout: str) -> Callable[..., Any]:
     """The ``@job`` body of one layout export, as a declaration.
 
@@ -319,9 +332,9 @@ def _export_body(backend: LayoutBackend, layout: str) -> Callable[..., Any]:
     """
 
     @job(id=EXPORT_JOB_ID, title=f"Export layout {layout!r}")
-    def body(ctx: WorkerContext, request: LayoutRequest) -> LayoutExport:
+    def body(ctx: WorkerContext, input: ExportInput) -> LayoutExport:
         return backend.render(
-            request, progress=ctx.progress, cancellation=ctx.cancellation
+            input.request, progress=ctx.progress, cancellation=ctx.cancellation
         )
 
     return body
@@ -331,9 +344,9 @@ def _atlas_body(backend: LayoutBackend, layout: str) -> Callable[..., Any]:
     """The ``@job`` body of one atlas run, as a declaration."""
 
     @job(id=ATLAS_JOB_ID, title=f"Run atlas {layout!r}")
-    def body(ctx: WorkerContext, request: AtlasRequest) -> AtlasExport:
+    def body(ctx: WorkerContext, input: AtlasInput) -> AtlasExport:
         return backend.render_atlas(
-            request, progress=ctx.progress, cancellation=ctx.cancellation
+            input.request, progress=ctx.progress, cancellation=ctx.cancellation
         )
 
     return body

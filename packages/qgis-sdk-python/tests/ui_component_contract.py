@@ -25,6 +25,7 @@ from qgis_sdk.core import (
     UiServices,
     WorkerContext,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.declarations._plugin import action, plugin
 from qgis_sdk.jobs import JobHandle, JobService, job
 from qgis_sdk.models import (
@@ -68,12 +69,18 @@ _CC_TEXT_1 = """{"type": "FeatureCollection", "features": [{"type": "Feature",
 GEOJSON = _CC_TEXT_1
 
 
+class SlowSumInput(Schema):
+    a: int
+    b: int
+    fail: bool = False
+
+
 @job(id="slow_sum", title="Slow sum")
-def slow_sum(ctx: WorkerContext, a: int, b: int, fail: bool = False) -> int:
+def slow_sum(ctx: WorkerContext, input: SlowSumInput) -> int:
     ctx.progress.report(0.5)
-    if fail:
+    if input.fail:
         raise ValueError("no sum today")
-    return a + b
+    return input.a + input.b
 
 
 @plugin(id="catalogue", title="Catalogue")
@@ -320,7 +327,7 @@ def test_a_value_set_is_the_value_read(
 
     assert component.value() == value
     assert type(component.value()) is type(value)
-    assert seen == [value]
+    assert [event.value for event in seen] == [value]
     assert component.snapshot()["value"] == value
 
 
@@ -499,7 +506,7 @@ def test_a_file_input_mints_a_ref_through_ctx_files(
     assert isinstance(ref, FileRef)
     assert (ref.kind, ref.name) == ("file", "sites.csv")
     assert rendering.ctx.files.resolve(ref) == source.resolve()
-    assert seen == [ref]
+    assert [event.value for event in seen] == [ref]
     assert component.snapshot()["value"] == ref.to_wire()
     assert component.snapshot()["filters"] == ["*.csv"]
     assert component.path() == source.resolve()
@@ -555,7 +562,7 @@ def test_subscriptions_drop_with_the_scope(rendering: Rendering) -> None:
     component.set_value("one")
     unsubscribe()
     component.set_value("two")
-    assert seen == ["one"]
+    assert [event.value for event in seen] == ["one"]
 
     component.changed(seen.append)
     rendering.scope.close()
@@ -563,7 +570,7 @@ def test_subscriptions_drop_with_the_scope(rendering: Rendering) -> None:
     assert component.attached is False
     assert component.value() == "two"
     component.set_value("three")
-    assert seen == ["one"]
+    assert [event.value for event in seen] == ["one"]
 
 
 def test_a_snapshot_is_the_component_s_semantic_node(rendering: Rendering) -> None:

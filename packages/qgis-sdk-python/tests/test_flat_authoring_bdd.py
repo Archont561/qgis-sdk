@@ -152,9 +152,11 @@ def no_include(composition_methods: list[str]) -> None:
     assert composition_methods == []
 
 
-@given("a plain payload class", target_fixture="payload_class")
+@given("a payload Schema subclass", target_fixture="payload_class")
 def payload_class() -> type:
-    class SelectionChanged:
+    from qgis_sdk.declarations import Schema
+
+    class SelectionChanged(Schema):
         layer_id: str
 
     return SelectionChanged
@@ -176,11 +178,12 @@ def carries_event_metadata(event_class: type) -> None:
     assert declared.id == "selection_changed"
 
 
-@given("a plain payload class decorated as an event", target_fixture="event_class")
+@given("a payload Schema subclass decorated as an event", target_fixture="event_class")
 def decorated_payload_class() -> type:
+    from qgis_sdk.declarations import Schema
     from qgis_sdk.declarations._plugin import event
 
-    class SelectionChanged:
+    class SelectionChanged(Schema):
         layer_id: str
 
     return event(SelectionChanged)

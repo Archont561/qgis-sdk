@@ -31,7 +31,7 @@ from qgis_sdk.models import (
     FileInput,
     LayerInput,
     Metres,
-    QgisSdkFormError,
+    QgisSdkUiError,
     Range,
 )
 from qgis_sdk.testing import FakeViewControl, RecordingNotifications
@@ -158,6 +158,13 @@ def ctx(qgis_app, tmp_path: Path) -> Iterator[UiContext]:
     QgsProject.instance().removeAllMapLayers()
 
 
+def _attached(ctx: UiContext, action_id: str, **kwargs) -> Form:
+    """The form for one action, attached - what ``Form.for_action`` was."""
+    form = Form.from_schema(ctx.actions.describe(action_id), **kwargs)
+    form.attach(ctx)
+    return form
+
+
 def _row_labels(widget: QWidget) -> list[str]:
     layout = widget.layout()
     assert isinstance(layout, QFormLayout)
@@ -170,7 +177,7 @@ def _row_labels(widget: QWidget) -> list[str]:
 def test_a_form_mounts_as_labelled_rows_of_the_catalogue_widgets(
     ctx: UiContext,
 ) -> None:
-    form = Form.for_action(ctx, "plain")
+    form = _attached(ctx, "plain")
 
     widget = form.mount()
 
@@ -191,9 +198,9 @@ def test_a_form_mounts_as_labelled_rows_of_the_catalogue_widgets(
 
 
 def test_markers_and_the_new_kinds_mount_the_qgis_widgets(ctx: UiContext) -> None:
-    marked = Form.for_action(ctx, "marked")
-    kinds = Form.for_action(ctx, "kinds")
-    file = Form.for_action(ctx, "file")
+    marked = _attached(ctx, "marked")
+    kinds = _attached(ctx, "kinds")
+    file = _attached(ctx, "file")
 
     for form in (marked, kinds, file):
         form.mount()
@@ -220,7 +227,7 @@ def test_markers_and_the_new_kinds_mount_the_qgis_widgets(ctx: UiContext) -> Non
 def test_edits_in_the_widgets_are_submitted_coerced_to_the_handler(
     ctx: UiContext,
 ) -> None:
-    form = Form.for_action(ctx, "plain")
+    form = _attached(ctx, "plain")
     widget = form.mount()
 
     widget.findChild(QLineEdit, "form/name").setText("  buffer ")
@@ -230,7 +237,7 @@ def test_edits_in_the_widgets_are_submitted_coerced_to_the_handler(
     widget.findChild(QComboBox, "form/mode").setCurrentIndex(1)
 
     assert form.values()["name"] == "  buffer "
-    assert form.submit() == "buffer"
+    assert ctx.actions.plain(**form.values()) == "buffer"
     assert FormDemo.calls == [
         {"name": "buffer", "count": 3, "ratio": 1.5, "enabled": True, "mode": "safe"}
     ]
@@ -239,7 +246,7 @@ def test_edits_in_the_widgets_are_submitted_coerced_to_the_handler(
 def test_a_colour_and_a_file_picked_in_their_widgets_reach_the_handler(
     ctx: UiContext, tmp_path: Path
 ) -> None:
-    kinds = Form.for_action(ctx, "kinds")
+    kinds = _attached(ctx, "kinds")
     kinds.mount()
     (layer_id,) = ctx.project.layer_ids()
     kinds.field("layer").widget.setLayer(QgsProject.instance().mapLayer(layer_id))
@@ -247,7 +254,7 @@ def test_a_colour_and_a_file_picked_in_their_widgets_reach_the_handler(
     kinds.field("weight").widget.setValue(0.5)
     kinds.field("fill").widget.setColor(QColor(255, 0, 16, 128))
 
-    assert kinds.submit() == "kind"
+    assert ctx.actions.kinds(**kinds.values()) == "kind"
     assert FormDemo.calls[-1] == {
         "layer": layer_id,
         "attribute": "kind",
@@ -257,30 +264,30 @@ def test_a_colour_and_a_file_picked_in_their_widgets_reach_the_handler(
 
     source = tmp_path / "rows.csv"
     source.write_text("a\n", encoding="utf-8")
-    file = Form.for_action(ctx, "file")
+    file = _attached(ctx, "file")
     file.mount()
     file.field("source").widget.setFilePath(str(source))
 
-    assert file.submit() == "rows.csv"
+    assert ctx.actions.file(**file.values()) == "rows.csv"
     assert ctx.files.resolve(FormDemo.calls[-1]["source"]) == source.resolve()
 
 
 def test_an_empty_required_field_is_refused_before_the_handler_runs(
     ctx: UiContext,
 ) -> None:
-    form = Form.for_action(ctx, "marked")
+    form = _attached(ctx, "marked")
     form.mount()
 
-    with pytest.raises(QgisSdkFormError, match="layer_id, working_crs are required"):
-        form.submit()
+    with pytest.raises(QgisSdkUiError, match="layer_id"):
+        ctx.actions.marked(**form.values())
     assert FormDemo.calls == []
 
 
 def test_a_column_of_form_and_button_is_one_widget_tree(ctx: UiContext) -> None:
-    form = Form.for_action(ctx, "plain", initial={"name": "x", "count": 1})
+    form = _attached(ctx, "plain", initial={"name": "x", "count": 1})
     run = Button("run", "Run")
     results: list[object] = []
-    run.clicked(lambda: results.append(form.submit()))
+    run.clicked.subscribe(lambda: results.append(ctx.actions.plain(**form.values())))
     column = Column("dialog", [form, run]).attach(ctx)
 
     widget = column.mount()

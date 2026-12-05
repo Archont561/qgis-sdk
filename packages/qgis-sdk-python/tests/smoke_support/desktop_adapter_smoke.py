@@ -106,13 +106,16 @@ class PingDialog(Dialog):
     title = "Ping"
 
     def build(self):
-        self.form = Form.for_action(self.ctx, "ping", initial=self.initial)
+        self.form = Form.from_schema(
+            self.ctx.actions.describe("ping"), initial=self.initial
+        )
+        self.form.attach(self.ctx)
         run = Button("run", "Ping")
         run.clicked(self.submit)
         return Column("ping_dialog", [self.form, run])
 
     def submit(self) -> None:
-        OBSERVED["form_result"] = self.form.submit()
+        OBSERVED["form_result"] = self.ctx.actions.ping(**self.form.values())
 
 
 class MessageBarNotifications:

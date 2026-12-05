@@ -86,6 +86,38 @@ def _schema(
     return _composed_schema(annotation, path, result=result, stack=stack)
 
 
+def _is_contract_annotation(annotation: Any) -> bool:
+    """A Schema subclass: a contract parameter, not an input value's shape.
+
+    Every contract - an ``@event`` payload, a job or algorithm input, a
+    job result - is one Schema class of typed fields (decision-87).
+    """
+    if not inspect.isclass(annotation):
+        return False
+    from qgis_sdk.declarations._schema import Schema
+
+    return issubclass(annotation, Schema)
+
+
+def _contract_payload_schema(
+    annotation: type, path: str, *, stack: tuple = ()
+) -> dict[str, Any]:
+    """The fields a Schema contract declares, as the parameter's schema."""
+    from qgis_sdk.declarations._schema import resolved_schema_fields
+
+    fields = resolved_schema_fields(annotation, path)
+    properties = {
+        name: _schema(value, f"{path}.{name}", result=True, stack=stack)
+        for name, value in fields.items()
+    }
+    required = [
+        name
+        for name in fields
+        if not any(name in vars(base) for base in annotation.__mro__)
+    ]
+    return object_schema(properties, required)
+
+
 def _primitive_name(annotation: Any) -> str | None:
     """The JSON type a primitive annotation maps to, or ``None`` for the rest."""
     return next(
@@ -107,6 +139,8 @@ def _composed_schema(
     annotation: Any, path: str, *, result: bool, stack: tuple
 ) -> dict[str, Any]:
     """Describe the composites, then what a value type declares, then refuse."""
+    if _is_contract_annotation(annotation):
+        return _contract_payload_schema(annotation, path, stack=stack)
     if annotation is FileRef and not result:
         raise QgisSdkDeclarationError(
             f"{path}: a FileRef input needs FileInput(filters=...) or "

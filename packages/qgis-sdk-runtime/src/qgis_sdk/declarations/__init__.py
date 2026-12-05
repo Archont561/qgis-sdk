@@ -15,6 +15,7 @@ from qgis_sdk.declarations._describe import (
 from qgis_sdk.declarations._descriptions import (
     ActionDescription,
     Description,
+    EventDescription,
     PluginDescription,
     QgisSdkAction,
     StreamDescription,
@@ -43,12 +44,20 @@ from qgis_sdk.declarations._metadata import (
 from qgis_sdk.declarations._plugin import (
     BINDING_ORDER_ATTRIBUTE,
     BINDINGS_ATTRIBUTE,
+    ON_ATTRIBUTE,
     PLUGIN_ATTRIBUTE,
     WIRE_SCHEMA_ATTRIBUTE,
     WIRE_VALUE_METHOD,
     bindings_of,
+    event_parameter,
     refuse_bindings,
+    validate_event_subscriptions,
     validate_plugin_bindings,
+)
+from qgis_sdk.declarations._schema import (
+    Schema,
+    resolved_schema_fields,
+    schema_fields,
 )
 from qgis_sdk.declarations._schemas import (
     WIRE_KIND_KEYWORD,
@@ -70,6 +79,7 @@ from qgis_sdk.declarations._tools import (
 __all__ = [
     "BINDINGS_ATTRIBUTE",
     "BINDING_ORDER_ATTRIBUTE",
+    "ON_ATTRIBUTE",
     "PLUGIN_ATTRIBUTE",
     "PLUGIN_DESCRIPTION_SCHEMA_VERSION",
     "STREAM_EVENT_KINDS",
@@ -80,10 +90,12 @@ __all__ = [
     "WIRE_VALUE_METHOD",
     "ActionDescription",
     "Description",
+    "EventDescription",
     "Metadata",
     "PluginDescription",
     "QgisSdkAction",
     "QgisSdkDeclarationError",
+    "Schema",
     "StreamDescription",
     "T",
     "ToolDescription",
@@ -101,6 +113,7 @@ __all__ = [
     "derive_id",
     "derive_title",
     "describe",
+    "event_parameter",
     "function_metadata",
     "keyword_inputs",
     "mark_class",
@@ -114,10 +127,13 @@ __all__ = [
     "register_predicate_describer",
     "resolve_hints",
     "resolve_kind",
+    "resolved_schema_fields",
+    "schema_fields",
     "schema_for",
     "start",
     "tool",
     "type_name",
+    "validate_event_subscriptions",
     "validate_given",
     "validate_plugin_bindings",
 ]

@@ -9,11 +9,18 @@ from typing import (
 from qgis_sdk.declarations._contract import QgisSdkDeclarationError
 from qgis_sdk.declarations._descriptions import (
     ActionDescription,
+    EventDescription,
     PluginDescription,
     StreamDescription,
 )
 from qgis_sdk.declarations._metadata import WIRES_ATTRIBUTE, Metadata, declared_metadata
-from qgis_sdk.declarations._plugin import PLUGIN_ATTRIBUTE, _StreamMetadata, bindings_of
+from qgis_sdk.declarations._plugin import (
+    EVENT_ATTRIBUTE,
+    ON_ATTRIBUTE,
+    PLUGIN_ATTRIBUTE,
+    _StreamMetadata,
+    bindings_of,
+)
 from qgis_sdk.declarations._schemas import (
     _schema,
     keyword_inputs,
@@ -279,6 +286,35 @@ def describe_plugin(cls: type) -> PluginDescription:
         if isinstance(_r, _CcReturn):
             return _r.value
     return None
+
+
+def declared_events(cls: type) -> tuple[EventDescription, ...]:
+    """The event contracts reached through lowered action subscriptions.
+
+    Only subscriptions carried by the class's own action members appear:
+    a declared event nobody subscribes to never reaches the description
+    (decision-87), so the constructor stays without an events list.
+    """
+    collected: dict[str, EventDescription] = {}
+    for member in vars(cls).values():
+        if isinstance(member, staticmethod):
+            member = member.__func__
+        if not callable(member):
+            continue
+        for event_class in getattr(member, ON_ATTRIBUTE, ()):
+            declared = getattr(event_class, EVENT_ATTRIBUTE, None)
+            if declared is None or declared.id in collected:
+                continue
+            collected[declared.id] = EventDescription(
+                id=declared.id, payload=_event_payload(event_class)
+            )
+    return tuple(collected[key] for key in sorted(collected))
+
+
+def _event_payload(event_class: type) -> dict[str, Any]:
+    from qgis_sdk.declarations._schemas._schemas import _contract_payload_schema
+
+    return _contract_payload_schema(event_class, f"event {event_class.__name__}")
 
 
 def describe_lowered_plugin(cls: type) -> PluginDescription:

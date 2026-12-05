@@ -16,7 +16,12 @@ from qgis_sdk.declarations import (
     resolve_hints,
     validate_given,
 )
-from qgis_sdk.declarations._plugin import action, stream
+from qgis_sdk.declarations._plugin import (
+    ON_ATTRIBUTE,
+    action,
+    stream,
+    validate_event_subscriptions,
+)
 
 if TYPE_CHECKING:
     from qgis_sdk.core._application._sdk_plugin import QgisSdkPlugin
@@ -52,6 +57,9 @@ def _action_entry(function: Any) -> _Entry:
         raise QgisSdkDeclarationError("actions= takes functions")
     declared = vars(function).get("__qgis_sdk_action__")
     if declared is None:
+        streamed = vars(function).get("__qgis_sdk_stream__")
+        if streamed is not None:
+            return (streamed.id, streamed.title, function, dict(streamed.events))
         existing = vars(function).get("__qgis_sdk_app_action__")
         if (
             isinstance(existing, tuple)
@@ -85,6 +93,7 @@ def collect_declared_actions(self: QgisSdkPlugin, functions: Any) -> None:
     self._extend(candidates)
     try:
         for entry in candidates:
+            validate_event_subscriptions(entry[2], entry[0])
             attach_describe(entry[2])
             entry[2].__qgis_sdk_app_action__ = entry
             # The declaration is consumed into the application marker so
@@ -133,6 +142,13 @@ def _lower_handler(function: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def _lower_stream(function: Callable[..., Any]) -> Callable[..., Any]:
+    if inspect.isasyncgenfunction(function):
+
+        def invoke(self, /, *args, **kwargs):
+            return function(self.ctx, *args, **kwargs)
+
+        return invoke
+
     def invoke(self, /, *args, **kwargs):
         yield from function(self.ctx, *args, **kwargs)
 
@@ -193,6 +209,11 @@ def register_declared_job(
     return function
 
 
+def _is_stream_body(function: Callable[..., Any]) -> bool:
+    """Whether the function's body produces events by yielding them."""
+    return inspect.isgeneratorfunction(function) or inspect.isasyncgenfunction(function)
+
+
 def _validate_handler_shape(
     function: Callable[..., Any], events: dict[str, Any] | None
 ) -> None:
@@ -207,16 +228,13 @@ def _validate_handler_shape(
         raise QgisSdkDeclarationError("handler name is reserved by the lowered class")
     if (
         not inspect.isfunction(function)
-        or (
-            inspect.iscoroutinefunction(function)
-            or inspect.isasyncgenfunction(function)
-        )
-        or (events is None and inspect.isgeneratorfunction(function))
+        or inspect.iscoroutinefunction(function)
+        or (events is None and _is_stream_body(function))
     ):
         raise QgisSdkDeclarationError(
             "application accepts only synchronous actions or streams"
         )
-    if events is not None and not inspect.isgeneratorfunction(function):
+    if events is not None and not _is_stream_body(function):
         raise QgisSdkDeclarationError("application streams must be generators")
 
 
@@ -261,8 +279,13 @@ def _handler_signature(function: Callable[..., Any], id: str) -> inspect.Signatu
 def _copy_declaration_attributes(
     function: Callable[..., Any], invoke: Callable[..., Any]
 ) -> None:
-    """Bindings, their order and wires survive the lowering."""
-    for attribute in (BINDINGS_ATTRIBUTE, BINDING_ORDER_ATTRIBUTE, WIRES_ATTRIBUTE):
+    """Bindings, their order, wires and event subscriptions survive."""
+    for attribute in (
+        BINDINGS_ATTRIBUTE,
+        BINDING_ORDER_ATTRIBUTE,
+        WIRES_ATTRIBUTE,
+        ON_ATTRIBUTE,
+    ):
         if attribute in vars(function):
             setattr(invoke, attribute, vars(function)[attribute])
 

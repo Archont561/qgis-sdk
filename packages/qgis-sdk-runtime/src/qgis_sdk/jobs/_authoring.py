@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -10,10 +9,8 @@ from enum import StrEnum
 from types import UnionType
 from typing import Annotated, Any, Literal, TypeVar, Union, get_args, get_origin
 
-from qgis_sdk.core import JobContext, WorkerContext
 from qgis_sdk.core.scheduling import JobState
 from qgis_sdk.declarations import (
-    QgisSdkDeclarationError,
     canonical_json,
     declared_function_metadata,
     function_metadata,
@@ -96,11 +93,12 @@ def job(
 ) -> Any:
     """Attach job metadata to a plain function without wrapping it.
 
-    The function takes :class:`~qgis_sdk.core.WorkerContext` first, then its
-    typed keyword inputs, and declares its result::
+    The function takes :class:`~qgis_sdk.core.WorkerContext` first, then
+    one Schema input, and declares its Schema result - the shape shared
+    with algorithms (decision-87)::
 
         @job(id="demo.sum", title="Sum two numbers")
-        def sum_numbers(ctx: WorkerContext, a: int, b: int = 0) -> SumResult: ...
+        def sum_numbers(ctx: WorkerContext, input: SumInput) -> SumResult: ...
 
     A bare ``@job`` derives the id and title from the function name. The body
     runs in its entirety on a worker (decision-65), so an ``async def`` is
@@ -147,6 +145,8 @@ class JobDescription:
     parameters: tuple[str, ...]
     required: tuple[str, ...]
     annotations: dict[str, Any] = field(repr=False, compare=False)
+    #: The live Schema class the submitted fields are packed into.
+    input_type: Any = field(default=None, repr=False, compare=False)
     result_type: Any = field(default=None)
     inputs_schema: dict[str, Any] = field(default_factory=dict)
     result_schema: dict[str, Any] = field(default_factory=dict)
@@ -172,57 +172,11 @@ class JobDescription:
         return canonical_json(self.to_dict())
 
 
-def _refuse_job_shape(function: Callable[..., Any], path: str) -> None:
-    """A job is a plain def; generators and coroutines are refused."""
-    if inspect.isgeneratorfunction(function) or inspect.isasyncgenfunction(function):
-        raise QgisSdkDeclarationError(
-            f"{path}: a job is a function or coroutine function, not a generator"
-        )
-    if inspect.iscoroutinefunction(function):
-        raise QgisSdkDeclarationError(
-            f"{path}: a job body runs on a worker, which runs no event loop, so "
-            "`async def` is refused since 0.9.0. Make it a plain `def`: blocking "
-            "work is already off the driving thread, and anything the GUI must "
-            "do belongs in a success/failure subscriber, which runs there"
-        )
-
-
-def _job_inputs(
-    function: Callable[..., Any], path: str
-) -> tuple[list[inspect.Parameter], dict[str, Any]]:
-    """Validate the injected WorkerContext; return the keyword inputs and hints."""
-    parameters = list(inspect.signature(function).parameters.values())
-    hints = resolve_hints(function, path)
-    first = parameters[0] if parameters else None
-    annotation = hints.get(first.name) if first is not None else None
-    if annotation is JobContext:
-        raise QgisSdkDeclarationError(
-            f"{path}: the runtime injects a WorkerContext, not a JobContext, "
-            "since 0.9.0 - a job body runs on a worker and the project, "
-            "algorithms, iface and view services stay on the driving thread. "
-            "Annotate it `ctx: WorkerContext` and move anything that needs those "
-            "services out of the body"
-        )
-    context_first = (
-        first is not None
-        and first.kind
-        in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.POSITIONAL_ONLY)
-        and annotation is WorkerContext
-    )
-    if not context_first:
-        raise QgisSdkDeclarationError(
-            f"{path}: first parameter must be the WorkerContext the runtime injects "
-            "(annotate it `ctx: WorkerContext`)"
-        )
-    return parameters[1:], hints
-
-
-def _declared_result(hints: dict[str, Any], path: str) -> Any:
-    """The result annotation a job has to declare, refused when it has none."""
-    result_type = hints.get("return", inspect.Signature.empty)
-    if result_type is inspect.Signature.empty:
-        raise QgisSdkDeclarationError(f"{path}: a job must declare its result")
-    return result_type
+from qgis_sdk.jobs._contract import (
+    declared_result,
+    job_inputs,
+    refuse_job_shape,
+)
 
 
 def describe_job(function: Callable[..., Any]) -> JobDescription:
@@ -238,16 +192,26 @@ def describe_job(function: Callable[..., Any]) -> JobDescription:
         function, _JOB_ATTRIBUTE, "describe_job", "@job"
     )
     path = f"job {declared.id}"
-    _refuse_job_shape(function, path)
-    inputs, hints = _job_inputs(function, path)
-    properties, required = keyword_inputs(inputs, hints, f"{path}.inputs")
-    result_type = _declared_result(hints, path)
+    refuse_job_shape(function, path)
+    return _describe_body(function, declared, path)
+
+
+def _describe_body(
+    function: Callable[..., Any], declared: Any, path: str
+) -> JobDescription:
+    """Fill one description from the contract classes the body declares."""
+    inputs, field_hints, input_type = job_inputs(function, path)
+    properties, required = keyword_inputs(inputs, field_hints, f"{path}.inputs")
+    result_type = declared_result(resolve_hints(function, path), path)
     return JobDescription(
         id=declared.id,
         title=declared.title,
         parameters=tuple(parameter.name for parameter in inputs),
         required=tuple(required),
-        annotations={parameter.name: hints[parameter.name] for parameter in inputs},
+        annotations={
+            parameter.name: field_hints[parameter.name] for parameter in inputs
+        },
+        input_type=input_type,
         result_type=result_type,
         inputs_schema=object_schema(properties, required),
         result_schema=schema_for(result_type, f"{path}.result", result=True),

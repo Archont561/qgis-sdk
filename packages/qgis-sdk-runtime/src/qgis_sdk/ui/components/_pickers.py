@@ -158,7 +158,7 @@ class FieldPicker(_Picker):
         if not isinstance(values.of, LayerPicker):
             raise QgisSdkUiError(f"FieldPicker {name!r}: of= must be a LayerPicker")
         self.of = values.of
-        self._unfollow = values.of.changed(lambda _layer: self.refresh())
+        self._unfollow = values.of.changed.subscribe(lambda _layer: self.refresh())
         super().__init__(
             name, label=values.label, value=values.value, required=values.required
         )

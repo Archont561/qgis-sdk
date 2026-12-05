@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 from qgis_sdk.core import ResourceScope, WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import JobHandle, JobService, JobStatus, JobSubscription, job
 from qgis_sdk.models import QgisSdkJobWaitRefusedError
 from qgis_sdk.testing import FakeWorkers
@@ -21,18 +22,22 @@ from qgis_sdk.testing import FakeWorkers
 scenarios("features/scoped_jobs.feature")
 
 
-@dataclass(frozen=True)
-class SumResult:
+class SumResult(Schema):
     total: int
+
+
+class SumInput(Schema):
+    a: int
+    b: int
 
 
 AUTHOR_CODE_RAN: list[str] = []
 
 
 @job(id="bdd.sum", title="Sum two numbers")
-def add(ctx: WorkerContext, a: int, b: int) -> SumResult:
+def add(ctx: WorkerContext, input: SumInput) -> SumResult:
     AUTHOR_CODE_RAN.append("ran")
-    return SumResult(a + b)
+    return SumResult(total=input.a + input.b)
 
 
 @dataclass
@@ -120,14 +125,14 @@ def view_delays_through_parent(scenario: JobsScenario) -> None:
 @when("the view delays a job that is cancelled while it runs and ignores it")
 def view_delays_stubborn(scenario: JobsScenario) -> None:
     @job(id="bdd.stubborn", title="Ignores a request")
-    def stubborn(ctx: WorkerContext, a: int, b: int) -> SumResult:
+    def stubborn(ctx: WorkerContext, input: SumInput) -> SumResult:
         assert scenario.handle is not None
         scenario.handle.cancel()
         # The body sees the request and does not stop: the job still ends
         # cancelled, because a request that arrives before the worker reports
         # settles at the report (decision-65 keeps decision-21's safety rule).
         assert ctx.cancellation.is_cancelled()
-        return SumResult(a + b)
+        return SumResult(total=input.a + input.b)
 
     scenario.submit(scenario.view_jobs, stubborn, 1, 2)
 
@@ -135,9 +140,9 @@ def view_delays_stubborn(scenario: JobsScenario) -> None:
 @when("the view delays a job that re-enters the tick while it runs")
 def view_delays_reentering(scenario: JobsScenario) -> None:
     @job(id="bdd.reentrant", title="Opens a modal dialog while running")
-    def reentrant(ctx: WorkerContext, a: int, b: int) -> SumResult:
+    def reentrant(ctx: WorkerContext, input: SumInput) -> SumResult:
         scenario.nested_ticks.append(scenario.jobs.tick())
-        return SumResult(a + b)
+        return SumResult(total=input.a + input.b)
 
     scenario.reentering = scenario.view_jobs.bind(reentrant).delay(a=0, b=0)
 
@@ -195,7 +200,7 @@ def handle_queued(scenario: JobsScenario, attempt: int) -> None:
 def handle_succeeded(scenario: JobsScenario, total: int) -> None:
     assert scenario.handle is not None
     assert scenario.handle.status is JobStatus.SUCCEEDED
-    assert scenario.handle.result == SumResult(total)
+    assert scenario.handle.result == SumResult(total=total)
 
 
 @then("the handle is cancelled with cancellation requested")
@@ -233,7 +238,7 @@ def cancelled_once(scenario: JobsScenario) -> None:
 
 @then(parsers.parse("the late subscriber heard total {total:d} exactly once"))
 def late_heard(scenario: JobsScenario, total: int) -> None:
-    assert scenario.late == [SumResult(total)]
+    assert scenario.late == [SumResult(total=total)]
 
 
 @then("the late subscription is already complete")
@@ -265,7 +270,7 @@ def nothing_after_disposal(scenario: JobsScenario) -> None:
 @then(parsers.parse("the view's success subscriber heard total {total:d}"))
 def view_heard_success(scenario: JobsScenario, total: int) -> None:
     assert scenario.hidden is True
-    assert ("success", SumResult(total)) in scenario.events
+    assert ("success", SumResult(total=total)) in scenario.events
 
 
 @then(parsers.parse("waiting on the handle is refused with code {code}"))

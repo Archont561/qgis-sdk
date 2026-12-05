@@ -97,18 +97,8 @@ def _inherited_actions_are_sorted_facts1(Example, description):
     assert description.actions[0].request["type"] == "object"
 
 
-def test_plain_plugin_is_inspected_without_constructing_or_running_it():
-    @plugin(id="example.tools", title="Example")
-    class Tools:
-        def __init__(self, ctx):
-            raise AssertionError("inspection must not construct")
-
-        @action(id="hello", title="Say hello")
-        def hello(self) -> str:
-            raise AssertionError("inspection must not dispatch")
-
-    description = describe_plugin(Tools)
-    assert json.loads(description.to_json()) == {
+def _tools_plugin_json() -> dict:
+    return {
         "schema_version": 1,
         "id": "example.tools",
         "title": "Example",
@@ -126,7 +116,22 @@ def test_plain_plugin_is_inspected_without_constructing_or_running_it():
             }
         ],
         "streams": [],
+        "events": [],
     }
+
+
+def test_plain_plugin_is_inspected_without_constructing_or_running_it():
+    @plugin(id="example.tools", title="Example")
+    class Tools:
+        def __init__(self, ctx):
+            raise AssertionError("inspection must not construct")
+
+        @action(id="hello", title="Say hello")
+        def hello(self) -> str:
+            raise AssertionError("inspection must not dispatch")
+
+    description = describe_plugin(Tools)
+    assert json.loads(description.to_json()) == _tools_plugin_json()
 
 
 def test_dataclass_request_and_result_preserve_required_nullable_and_safe_integers():
@@ -266,7 +271,6 @@ def test_duplicate_action_ids_identify_the_conflicting_binding():
             "cannot resolve annotations",
         ),
         ("async def handler(self) -> None: pass", "synchronous instance method"),
-        ("def handler(self) -> None: yield None", "synchronous instance method"),
     ],
 )
 def test_invalid_handler_reports_action_and_location(source, message):
@@ -572,7 +576,14 @@ def test_a_stream_is_described_beside_the_actions_with_its_events():
     assert [item.id for item in description.actions] == ["sites.refresh"]
     assert [item.id for item in description.streams] == ["sites.watch"]
     described = json.loads(description.to_json())
-    assert list(described) == ["actions", "id", "schema_version", "streams", "title"]
+    assert list(described) == [
+        "actions",
+        "events",
+        "id",
+        "schema_version",
+        "streams",
+        "title",
+    ]
     assert described["streams"] == _cc_fresh_1()
 
 

@@ -21,15 +21,29 @@ from qgis_sdk.core import (
     ResourceScope,
     WorkerContext,
 )
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import JobHandle, JobService, JobStatus, job
 from qgis_sdk.models import QgisSdkJobWaitRefusedError
 from qgis_sdk.testing import FakeWorkers, RecordingNotifications
 from qgis_sdk.ui.actions import ViewActions
 
 
+class ValueInput(Schema):
+    value: int
+
+
+class LayerInput(Schema):
+    layer: str
+
+
+class LeftRightInput(Schema):
+    left: int
+    right: int
+
+
 @job(id="own.record", title="Record a value")
-def record(ctx: WorkerContext, value: int) -> int:
-    return value
+def record(ctx: WorkerContext, input: ValueInput) -> int:
+    return input.value
 
 
 @pytest.fixture
@@ -99,16 +113,16 @@ def test_the_decorator_declares_a_job_the_way_a_sequence_does() -> None:
     app = QgisSdkPlugin(id="decorated", title="Decorated")
 
     @app.job(id="dec.record", title="Record")
-    def record_value(ctx: WorkerContext, value: int) -> int:
-        return value
+    def record_value(ctx: WorkerContext, input: ValueInput) -> int:
+        return input.value
 
     @app.job()
-    def count_features(ctx: WorkerContext, layer: str) -> int:
-        return len(layer)
+    def count_features(ctx: WorkerContext, input: LayerInput) -> int:
+        return len(input.layer)
 
     @app.job(key="sum")
-    def add_numbers(ctx: WorkerContext, left: int, right: int) -> int:
-        return left + right
+    def add_numbers(ctx: WorkerContext, input: LeftRightInput) -> int:
+        return input.left + input.right
 
     assert sorted(app.jobs) == ["count_features", "record_value", "sum"]
     assert describe_job(record_value).title == "Record"
@@ -147,8 +161,8 @@ def test_the_decorator_and_an_assignments_share_one_registry() -> None:
         app.job()(record)
 
     @app.job(key="again")
-    def record_again(ctx: WorkerContext, value: int) -> int:
-        return value
+    def record_again(ctx: WorkerContext, input: ValueInput) -> int:
+        return input.value
 
     assert sorted(app.jobs) == ["again", "record"]
     with pytest.raises(QgisSdkDeclarationError, match="both assigned in `jobs`"):
@@ -159,8 +173,8 @@ def test_a_decorated_job_runs_under_the_runtime(workers: FakeWorkers) -> None:
     app = QgisSdkPlugin(id="decorated", title="Decorated")
 
     @app.job(key="record")
-    def record_value(ctx: WorkerContext, value: int) -> int:
-        return value * 2
+    def record_value(ctx: WorkerContext, input: ValueInput) -> int:
+        return input.value * 2
 
     @app.action(id="run", title="Run")
     def run(ctx: PluginContext, value: int) -> JobHandle:

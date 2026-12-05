@@ -11,9 +11,9 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 
 import pytest
+from qgis_sdk.declarations import Schema
 
 
 class _CcState:
@@ -77,7 +77,7 @@ def _cc_test_a_started_p_p3(_s):
 def _cc_test_a_started_p_p4(_s):
 
     assert _s.handle.status is JobStatus.SUCCEEDED
-    assert _s.seen == [Reading(13, _s.seen[0].thread)]
+    assert _s.seen == [Reading(value=13, thread=_s.seen[0].thread)]
     assert _s.scope.closed is True
 
 
@@ -101,16 +101,19 @@ except ImportError as error:  # pragma: no cover - depends on the host
 DEADLINE_SECONDS = 10.0
 
 
-@dataclass(frozen=True)
-class Reading:
+class Reading(Schema):
     value: int
     thread: int
 
 
+class ValueInput(Schema):
+    value: int
+
+
 @job(id="native.read", title="Read a value")
-def read(ctx: WorkerContext, value: int) -> Reading:
+def read(ctx: WorkerContext, input: ValueInput) -> Reading:
     ctx.progress.report(0.5)
-    return Reading(value, threading.get_ident())
+    return Reading(value=input.value, thread=threading.get_ident())
 
 
 @pytest.fixture(scope="module")
@@ -167,7 +170,7 @@ def test_the_pump_ticks_the_service_from_a_timer(app, service: JobService) -> No
 
     assert pump.running is False
     assert handle.status is JobStatus.SUCCEEDED
-    assert seen == [Reading(11, seen[0].thread)]
+    assert seen == [Reading(value=11, thread=seen[0].thread)]
     assert seen[0].thread != threading.get_ident()  # the body ran on a task thread
 
 

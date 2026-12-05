@@ -8,7 +8,7 @@ nothing else is in this file: no Qt import, no QGIS import, no widget, no
 ``classFactory``. ``pyproject.toml`` names this app under
 ``[tool.qgis-sdk] plugin``; ``qgis-sdk build`` and ``qgis-sdk dev`` bind
 QGIS's entry to it and open the page in ``web/`` as a dock (decision-43). The
-``BufferDialog`` built from ``Form.for_action`` and that page are two front
+``BufferDialog`` built from ``Form.from_schema`` and that page are two front
 ends over the same ``runtime.actions``, which is what "equivalent native and
 web controls" means here.
 

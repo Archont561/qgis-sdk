@@ -682,7 +682,7 @@ QGIS provides no interface object, `iface_is_host` requires the adapter to hold 
 same object as `qgis.utils.iface`, `native_context_matches` requires
 `ctx.desktop` to hand that live object back through the typed escape hatch, and
 `message_bar_received` requires the notifications service to add a real widget to QGIS's
-own bar, and `form_submitted` requires the fixture's `Form.for_action` dialog, opened
+own bar, and `form_submitted` requires the fixture's `Form.from_schema` dialog, opened
 through `ctx.ui`, to reach the `ping` handler when its `buttons/run` button is clicked.
 `scope_released` and `actions_detached` are the runtime's side of the same
 cycle: the owned scope closed and no stale callable survived `unload()`.
@@ -942,7 +942,7 @@ Processing in an explicit projected CRS into a new layer styled with the
 packaged `reference/polygon-output` QML before it is presented, and export
 that layer to a bare file name inside a directory a native folder picker
 chose. Its five actions sit behind both the native `BufferDialog` built from
-`Form.for_action` and the vanilla page in `web/`, through `QgisSdk` on the generated
+`Form.from_schema` and the vanilla page in `web/`, through `QgisSdk` on the generated
 `web/src/bridge.schema.ts`. The project was written by `qgis-sdk new` and keeps that
 layout, so the example doubles as the proof that the commands compose.
 

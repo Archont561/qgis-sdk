@@ -11,11 +11,10 @@ QGIS and every rule is deterministic.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
 
 import pytest
 from qgis_sdk.core import ResourceScope, WorkerContext
-from qgis_sdk.declarations import QgisSdkDeclarationError
+from qgis_sdk.declarations import QgisSdkDeclarationError, Schema
 from qgis_sdk.jobs import (
     RESERVED_JOB_NAMES,
     JobDescription,
@@ -29,19 +28,31 @@ from qgis_sdk.jobs import (
 from qgis_sdk.testing import FakeWorkers
 
 
-@dataclass(frozen=True)
-class Total:
+class Total(Schema):
     total: int
 
 
+class LeftRightInput(Schema):
+    left: int
+    right: int
+
+
+class LayerInput(Schema):
+    layer: str
+
+
+class Empty(Schema):
+    pass
+
+
 @job(id="reg.add", title="Add two numbers")
-def add(ctx: WorkerContext, left: int, right: int) -> Total:
-    return Total(left + right)
+def add(ctx: WorkerContext, input: LeftRightInput) -> Total:
+    return Total(total=input.left + input.right)
 
 
 @job(id="reg.count", title="Count features")
-def count_features(ctx: WorkerContext, layer: str) -> int:
-    return len(layer)
+def count_features(ctx: WorkerContext, input: LayerInput) -> int:
+    return len(input.layer)
 
 
 def _same_name(other_id: str):
@@ -50,8 +61,8 @@ def _same_name(other_id: str):
     The collision the mapping form exists to resolve: two modules, one name.
     """
 
-    def count_features(ctx: WorkerContext, layer: str) -> int:
-        return len(layer) + 1
+    def count_features(ctx: WorkerContext, input: LayerInput) -> int:
+        return len(input.layer) + 1
 
     return job(id=other_id, title="Count otherwise")(count_features)
 
@@ -123,7 +134,7 @@ def test_a_sequence_derives_each_name_from_the_function() -> None:
 
 def test_a_sequence_derives_the_name_a_bare_decorator_would() -> None:
     @job
-    def count_layers(ctx: WorkerContext) -> int:
+    def count_layers(ctx: WorkerContext, input: Empty) -> int:
         return 2
 
     registry = JobRegistry.from_declaration((count_layers,), path="plugin 'demo'")

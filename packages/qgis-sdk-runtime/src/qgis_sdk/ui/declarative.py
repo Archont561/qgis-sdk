@@ -4,7 +4,7 @@ A surface may list its components on the class instead of building them in
 ``build()``::
 
     class ResultsDock(Dock, area="right"):
-        fixture = RunButton(action_id="open_fixture", text="Fixture")
+        fixture = Button("fixture", text="Open the fixture")
         clear = Button(text="Clear")
         tools = Row([fixture, clear])
         results = ResultTable(columns=["id", "name"])
@@ -16,7 +16,7 @@ The class attributes are *prototypes*: a component holds state (a value,
 listeners, a widget once mounted) that two open windows must never share, so
 :func:`materialise` gives every surface instance its own deep copy of the
 whole set at once - one ``deepcopy`` over the dict, so a ``Row`` on the
-instance holds the instance's buttons and a ``RunButton`` its instance's
+instance holds the instance's buttons and a ``Button`` its instance's
 ``JobProgress``. The host does this right after constructing the surface,
 before ``build()``; :func:`declared_root` is what the default ``build()``
 returns: the components no other declared component contains, as one

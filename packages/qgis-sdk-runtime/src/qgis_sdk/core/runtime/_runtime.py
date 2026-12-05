@@ -14,6 +14,7 @@ from qgis_sdk.declarations._describe import describe_plugin
 from qgis_sdk.models import QgisSdkScopeClosedError
 from qgis_sdk.services import ProviderRegistration
 
+from ._events import attach_event_dispatch
 from ._providers import declared_providers, job_registry
 from ._state import PluginRuntimeState, QgisSdkPluginLifecycleError
 
@@ -172,14 +173,12 @@ class _PluginRuntimeMixin2:
             raise QgisSdkScopeClosedError()
         try:
             self._bind_context()
-            instance = self._construct()
-            if not isinstance(instance, self._plugin_class):
-                raise QgisSdkPluginLifecycleError(
-                    f"Plugin {self._description.id!r}: the instance factory returned "
-                    f"{type(instance).__name__}, not {self._plugin_class.__name__}"
-                )
+            instance = self._require_instance(self._construct())
             actions = self._bind(instance, self._description.actions, "action")
             streams = self._bind(instance, self._description.streams, "stream")
+            attach_event_dispatch(
+                self._context, self._plugin_class, self._description.actions, actions
+            )
             self._register_providers()
         except BaseException as error:
             cleanup_error = self._discard_after_failed_start()
@@ -296,6 +295,16 @@ class _PluginRuntimeMixin2:
         """Remove ``plugin_class.ctx`` again, but only if it is still ours."""
         if vars(self._plugin_class).get(_CONTEXT_ATTRIBUTE) is self._context:
             delattr(self._plugin_class, _CONTEXT_ATTRIBUTE)
+        # The dispatcher dies with the runtime: emit refuses afterwards.
+        object.__setattr__(self._context, "_events", None)
+
+    def _require_instance(self, instance: object) -> object:
+        if isinstance(instance, self._plugin_class):
+            return instance
+        raise QgisSdkPluginLifecycleError(
+            f"Plugin {self._description.id!r}: the instance factory returned "
+            f"{type(instance).__name__}, not {self._plugin_class.__name__}"
+        )
 
     def _construct(self) -> object:
         factory = self._instance_factory

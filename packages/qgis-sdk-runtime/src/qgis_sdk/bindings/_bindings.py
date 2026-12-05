@@ -18,7 +18,7 @@ from qgis_sdk.declarations import (
     bindings_of,
     register_describer_enricher,
 )
-from qgis_sdk.declarations._describe import describe_plugin
+from qgis_sdk.declarations._describe import declared_events, describe_plugin
 from qgis_sdk.ui.surfaces import (
     SurfaceDescription,
     describe_surface,
@@ -370,7 +370,11 @@ def _listed_surfaces(cls: type) -> Sequence[type]:
 
 
 def _enrich_plugin_description(cls: type, description: Any) -> Any:
-    return replace(description, bindings=_describe_lowered_bindings(cls))
+    return replace(
+        description,
+        bindings=_describe_lowered_bindings(cls),
+        events=declared_events(cls),
+    )
 
 
 register_describer_enricher(PLUGIN_ATTRIBUTE, _enrich_plugin_description)

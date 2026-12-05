@@ -26,7 +26,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from qgis_sdk.models import QgisSdkFormError, QgisSdkUiError
-from qgis_sdk.ui.buttons import AcceptCancel, RunButton
+from qgis_sdk.ui.buttons import AcceptCancel
 from qgis_sdk.ui.components import (
     Button,
     Choice,
@@ -287,7 +287,6 @@ def _result_table(
 
 
 BUILDERS: tuple[tuple[type[Component], Callable[..., Rendering]], ...] = (
-    (RunButton, _button),
     (Button, _button),
     (AcceptCancel, _accept_cancel),
     (Column, _column),

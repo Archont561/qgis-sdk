@@ -122,6 +122,7 @@ from qgis.PyQt.QtWidgets import (
 from qgis_sdk.adapters.app import QtAppBackend
 from qgis_sdk.app import AppSession
 from qgis_sdk.core import Host, PluginContext, WorkerContext
+from qgis_sdk.declarations import Schema
 from qgis_sdk.jobs import job
 from qgis_sdk.models import (
     CanvasExtent,
@@ -156,9 +157,13 @@ class Inspector(Dock):
         return QLabel("inspector")
 
 
+class ValueInput(Schema):
+    value: int
+
+
 @job(id="demo.echo", title="Echo")
-def echo(ctx: WorkerContext, value: int) -> int:
-    return value
+def echo(ctx: WorkerContext, input: ValueInput) -> int:
+    return input.value
 
 
 def make_app():

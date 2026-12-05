@@ -61,14 +61,14 @@ def require_plain_method(method: Any, path: str, *, generator: bool = False) -> 
 def _is_ordinary_method(method: object, generator: bool) -> bool:
     """Whether a declared method is the plain synchronous one the dispatcher calls.
 
-    A coroutine or an async generator is never one. A plain generator is one
-    only where the declaration promises a stream, which is what ``generator``
-    records.
+    A coroutine is never one. A plain generator is one only where the
+    declaration promises a stream, which is what ``generator`` records;
+    an async generator is one for that same promise and nothing else.
     """
     if not inspect.isfunction(method) or inspect.iscoroutinefunction(method):
         return False
     if inspect.isasyncgenfunction(method):
-        return False
+        return generator
     return generator or not inspect.isgeneratorfunction(method)
 
 

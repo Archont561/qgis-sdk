@@ -24,7 +24,7 @@ _UI001_SOURCE = """
                 layout.addWidget(QLabel("Count"))
                 layout.addWidget(count)
                 layout.addWidget(QPushButton("Run", widget))
-                self.form = Form.for_action(self.ctx, "buffer")
+                self.form = Form.from_schema(self.ctx.actions.describe("buffer"))
                 return widget
 
             def helper(self):

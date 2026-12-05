@@ -1066,7 +1066,7 @@ control.
 | `<qgis-file-input>`, `<qgis-directory-input>` | `FileInput`, `DirectoryInput` | `.pick` (a `FileRef` picker), `.filters`, `.value`, `required` | `qgis-change` (a `FileRef` or `null`) |
 | `<qgis-job-progress>` | `JobProgress` | `status`, `.fraction`, `message`, `.store`, `.cancel`, `cancellable` | `qgis-cancel` |
 | `<qgis-log-view>` | `LogView` | `.lines`, `limit`, `.store`, `clearable` | - |
-| `<qgis-run-button>` | `RunButton` | `.form` or `.operation` + `.input`, `text` (alias of `label`), `pending-label` | `qgis-run`, `qgis-result` |
+| `<qgis-run-button>` | `Button` + a `clicked` handler (no native run button) | `.form` or `.operation` + `.input`, `text` (alias of `label`), `pending-label` | `qgis-run`, `qgis-result` |
 
 #### The keyword forms, both spellings
 
@@ -1091,9 +1091,9 @@ over.
 | `Distance` | - | `unit`, `.min`, `.max`, `.step` | natively a `Distance` is metres with the host's spin box; the web input says its unit |
 | `JobProgress` | `cancellable=` | `cancellable` | the web button also needs a `.cancel` callback to call |
 | `LogView` | `limit=` | `limit` | `clearable` (web) is `clear()` (native) |
-| `Button`/`RunButton` | `text=` | `text` (alias of `label`) | the caption |
-| `RunButton` | `action_id=`, `values=`, `progress=` | `.form` or `.operation` + `.input` | the web button runs a store; the native one dispatches an action id through `ctx.actions` |
-| `Form` | `fields=`, `action_id=` | `.store` (`formStore(qgis, actionId)`) | the web form reads its fields from the action's schema in the store |
+| `Button` | `text=` | `text` (alias of `label`) | the caption |
+| `Button` (run) | the `clicked` signal + a handler | `.form` or `.operation` + `.input` | the web button runs a store; the native one has no run button - the handler on `Button.Clicked` calls `ctx.actions` itself |
+| `Form` | `fields=` | `.store` (`formStore(qgis, actionId)`) | the web form reads its fields from the action's schema in the store |
 
 A wrapper (`./react`, `./vue`, `./svelte`) forwards every property above;
 `ELEMENT_PROPS` in the package lists them per tag and a test keeps it equal

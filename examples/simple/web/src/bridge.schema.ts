@@ -621,7 +621,8 @@ const schema: BridgeSchema<Operations, Streams> = defineBridgeSchema<Operations,
 			}
 		}
 	],
-	"streams": []
+	"streams": [],
+	"events": []
 });
 
 export default schema;

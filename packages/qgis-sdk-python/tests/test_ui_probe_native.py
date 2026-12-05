@@ -31,7 +31,7 @@ PLUGIN_SOURCE = '''
 
 from qgis_sdk import QgisSdkPlugin
 from qgis_sdk.core import PluginContext
-from qgis_sdk.ui import Column, Dialog, Form, Number, RunButton
+from qgis_sdk.ui import Button, Column, Dialog, Form, Number
 
 app = QgisSdkPlugin(id="probe_demo", title="Probe demo")
 
@@ -50,10 +50,17 @@ class BufferDialog(Dialog):
 
     def build(self):
         distance = Number("distance")
-        form = Form([distance], action_id="buffer")
+        form = Form([distance])
+        run = Button("run")
+
+        @run.clicked
+        def pressed(event) -> None:
+            # The handler bridges: the form collects, the handler calls.
+            self.ctx.actions.buffer(distance=form.values()["distance"])
+
         return Column(
             "root",
-            [distance, RunButton("run", "buffer", values=form)],
+            [distance, run],
         )
 '''
 

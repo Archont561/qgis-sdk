@@ -25,7 +25,6 @@ from qgis_sdk.ui import (
     Panel,
     ResultTable,
     Row,
-    RunButton,
     Tabs,
     Text,
     Toggle,
@@ -334,63 +333,6 @@ def test_a_result_table_lists_rows_and_tracks_the_selection(
 # -- buttons ----------------------------------------------------------------------------
 
 
-def test_a_run_button_calls_the_action_with_the_form_s_values(
-    rendering: Rendering,
-) -> None:
-    from qgis_sdk.ui import Form
-
-    form = Form([Number("distance"), Text("note")])
-    progress = JobProgress("job")
-    run = RunButton("run", "buffer", values=form, text="Go")
-    results: list[object] = []
-    run.finished(results.append)
-    rendering.attach(Column("root", [form, run, progress]))
-
-    form.set_values({"distance": 2, "note": "hi"})
-    run.click()
-    assert run.last == "2.0:hi"
-    assert results == ["2.0:hi"]
-    assert rendering.plugin.calls == [("buffer", {"distance": 2.0, "note": "hi"})]
-    assert run.snapshot()["action"] == "buffer"
-    assert run.object_name == "buttons/run"
-    if rendering.native:
-        assert run.widget.text() == "Go"
-        run.widget.click()
-        assert len(results) == 2
-
-
-def test_a_run_button_binds_a_job_handle_to_its_progress(rendering: Rendering) -> None:
-    progress = JobProgress("job")
-    run = RunButton(
-        "run", "sum_slowly", values=lambda: {"a": 2, "b": 3}, progress=progress
-    )
-    rendering.attach(Row("root", [run, progress]))
-
-    run.click()
-    handle = run.last
-    assert progress.handle is handle
-    rendering.tick()
-    assert handle.result == 5
-    assert progress.status == "succeeded"
-
-
-def test_a_run_button_s_refusal_is_a_warning_not_an_exception(
-    rendering: Rendering,
-) -> None:
-    run = rendering.attach(RunButton("run", "buffer", values={"distance": "wide"}))
-
-    assert run.run() is None
-    assert run.last is None
-    assert any(
-        "distance" in message for message in rendering.ctx.notifications.messages
-    )
-
-    with pytest.raises(QgisSdkUiError, match="must be attached"):
-        RunButton("loose", "buffer").run()
-    with pytest.raises(QgisSdkUiError, match="action id"):
-        RunButton("bad", "")
-
-
 def test_accept_cancel_reports_each_press(rendering: Rendering) -> None:
     buttons = rendering.attach(AcceptCancel(accept_text="Run", cancel_text="Close"))
     presses: list[str] = []
@@ -465,7 +407,7 @@ def test_a_snapshot_lists_the_semantic_tree_with_the_same_ids(
             [
                 Group("options", [Toggle("enabled")]),
                 Tabs("pages", [Column("one", [Text("a")]), Column("two", [Text("b")])]),
-                Row("actions", [RunButton("run", "buffer"), AcceptCancel()]),
+                Row("actions", [Button("run"), AcceptCancel()]),
                 JobProgress("job"),
                 LogView("log"),
                 ResultTable("results", ["name"]),
@@ -490,9 +432,6 @@ __all__ = [
     "test_a_log_view_without_ctx_log_refuses_by_name",
     "test_a_plain_button_still_presses",
     "test_a_result_table_lists_rows_and_tracks_the_selection",
-    "test_a_run_button_binds_a_job_handle_to_its_progress",
-    "test_a_run_button_calls_the_action_with_the_form_s_values",
-    "test_a_run_button_s_refusal_is_a_warning_not_an_exception",
     "test_a_snapshot_lists_the_semantic_tree_with_the_same_ids",
     "test_accept_cancel_reports_each_press",
     "test_custom_builds_its_widget_only_when_mounted",
