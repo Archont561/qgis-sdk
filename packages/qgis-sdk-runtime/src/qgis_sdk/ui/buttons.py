@@ -100,10 +100,3 @@ def _subscribe(
             listeners.remove(listener)
 
     return unsubscribe
-
-
-def _is_job_handle(value: object) -> bool:
-    status = getattr(value, "status", None)
-    return (
-        status is not None and hasattr(status, "settled") and hasattr(value, "cancel")
-    )

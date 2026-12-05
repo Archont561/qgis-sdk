@@ -94,15 +94,12 @@ def _takes_self(handler: Callable[..., Any]) -> bool:
     return bool(parameters) and parameters[0].name == "self"
 
 
-def _with_payload(handler: Callable[..., Any]) -> Callable[[Any], None]:
-    """Wrap ``handler`` so an emission always hands it the payload or nothing.
-
-    A handler that already takes exactly one argument is stored as-is: an
-    object handler (the form's field relay) must stay a deepcopy target so
-    each opened window's copy keeps reporting to its own form.
-    """
+def _positional_parameters(
+    handler: Callable[..., Any],
+) -> list[inspect.Parameter] | None:
+    """The positional parameters of ``handler``, or None when unreadable."""
     try:
-        parameters = [
+        return [
             parameter
             for parameter in inspect.signature(handler).parameters.values()
             if parameter.kind
@@ -110,6 +107,18 @@ def _with_payload(handler: Callable[..., Any]) -> Callable[[Any], None]:
             or parameter.kind is parameter.VAR_POSITIONAL
         ]
     except (TypeError, ValueError):
+        return None
+
+
+def _with_payload(handler: Callable[..., Any]) -> Callable[[Any], None]:
+    """Wrap ``handler`` so an emission always hands it the payload or nothing.
+
+    A handler that already takes exactly one argument is stored as-is: an
+    object handler (the form's field relay) must stay a deepcopy target so
+    each opened window's copy keeps reporting to its own form.
+    """
+    parameters = _positional_parameters(handler)
+    if parameters is None:
         return handler  # type: ignore[return-value]
     if len(parameters) == 1 and parameters[0].kind in (
         inspect.Parameter.POSITIONAL_ONLY,
