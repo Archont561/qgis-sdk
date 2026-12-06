@@ -53,6 +53,10 @@ _COMMANDS = {
         "processing generate",
         "Generate Processing files from project code; may write files and execute code.",
     ),
+    "generate_algorithms": (
+        "generate algorithms",
+        "Generate Processing wrapper files from project code; may write files and execute code.",
+    ),
     "check": ("check", "Check a plugin project; may import project code."),
     "build": (
         "build",

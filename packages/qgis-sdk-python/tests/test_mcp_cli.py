@@ -52,6 +52,7 @@ EXPECTED_TOOLS = {
     "qgis_sdk_scaffold",
     "qgis_sdk_bridge_generate",
     "qgis_sdk_processing_generate",
+    "qgis_sdk_generate_algorithms",
     "qgis_sdk_check",
     "qgis_sdk_build",
     "qgis_sdk_test",
