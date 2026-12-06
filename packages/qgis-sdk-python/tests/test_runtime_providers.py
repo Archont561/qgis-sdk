@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from qgis_sdk import QgisSdkDeclarationError
 from qgis_sdk.algorithms import algorithm
@@ -18,11 +20,24 @@ from qgis_sdk.core import (
 from qgis_sdk.declarations import Schema
 from qgis_sdk.declarations._describe import describe_plugin
 from qgis_sdk.declarations._plugin import action, plugin
-from qgis_sdk.models import VectorLayerInfo
+from qgis_sdk.models import (
+    AlgorithmRun,
+    QgisSdkUnsupportedCapabilityError,
+    VectorLayerInfo,
+)
 from qgis_sdk.providers import Provider
-from qgis_sdk.testing import FakeProcessing, RecordingNotifications
+from qgis_sdk.testing import (
+    FakeAlgorithms,
+    FakeAlgorithmSetup,
+    FakeLayers,
+    FakeProcessing,
+    RecordingNotifications,
+    VectorLayerDeclaration,
+)
 from qgis_sdk_tools.generate import contract_fingerprint
 from sample_algorithms import sample_provider
+
+_POINTS = Path(__file__).resolve().parent / "fixtures" / "reference" / "points.geojson"
 
 
 class NoInput(Schema):
@@ -219,3 +234,37 @@ def test_providers_do_not_change_the_plugin_description_or_the_host_contract() -
     # that declares providers must not.
     assert HOST_SCHEMA_VERSION == 1
     assert contract_fingerprint(host_description()).startswith("sha256:2c686bb0")
+
+
+def _toolbox(scope: ResourceScope) -> tuple[FakeAlgorithms, str]:
+    """A fake registry over one registered layer, for ``run`` to answer."""
+    layers = FakeLayers(scope)
+    layers.register(
+        VectorLayerDeclaration(
+            _POINTS, name="points", geometry_type="point", field_names=("id",)
+        )
+    )
+    points = layers.open_vector(_POINTS)
+    return FakeAlgorithms(FakeAlgorithmSetup(layers, scope)), points.id
+
+
+def test_processing_run_answers_from_the_toolbox_it_was_built_with() -> None:
+    """The escape hatch delegates to the collaborator, recording the run."""
+    scope = ResourceScope()
+    algorithms, layer_id = _toolbox(scope)
+    algorithms.script_run("native:centroids", {"OUTPUT": _POINTS})
+    processing = FakeProcessing(scope, algorithms=algorithms)
+
+    result = processing.run("native:centroids", {"INPUT": layer_id})
+
+    assert result.vector("OUTPUT").name == "points"
+    assert algorithms.runs == [AlgorithmRun("native:centroids", {"INPUT": layer_id})]
+
+
+def test_processing_run_without_a_toolbox_refuses_by_name() -> None:
+    """A registry that holds no toolbox says so instead of failing obscurely."""
+    scope = ResourceScope()
+    processing = FakeProcessing(scope)
+
+    with pytest.raises(QgisSdkUnsupportedCapabilityError, match="processing"):
+        processing.run("native:centroids", {"INPUT": "layer-1"})

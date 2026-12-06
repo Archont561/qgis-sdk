@@ -15,8 +15,8 @@ plugin computes is the plugin's.
 
 The two also show both spellings of a Processing call (decision-64): the
 buffer keeps the hand-written ``BufferRequest`` with its CRS policy, the
-centroid runs the generated ``native.Centroids`` request through the generic
-``ctx.algorithms.run`` that reaches any registered algorithm.
+centroid calls the generated wrapper that ``qgis-sdk generate algorithms``
+emitted over the raw ``ctx.processing.run`` escape hatch (decision-87).
 """
 
 from __future__ import annotations
@@ -31,8 +31,9 @@ from qgis_sdk.models import (
     Metres,
     VectorLayerInfo,
 )
-from qgis_sdk.processing import native
 from qgis_sdk.providers import Provider
+
+from .generated.algorithms import NativeCentroidsInput, native_centroids
 
 __all__ = [
     "BufferInput",
@@ -95,13 +96,12 @@ def buffer_layer(ctx: AlgorithmContext, input: BufferInput) -> BufferOutput:
 def centroid_layer(ctx: AlgorithmContext, input: CentroidInput) -> CentroidOutput:
     """Replace each geometry of ``input.layer_id`` with its centroid, in a new layer.
 
-    ``native.Centroids`` is generated from the QGIS registry; the omitted
-    ``output`` is allocated by the run and comes back as an owned layer.
+    ``native_centroids`` is the generated wrapper over ``ctx.processing.run``;
+    the omitted ``output`` is allocated by the run and comes back as an owned
+    layer.
     """
     return CentroidOutput(
-        layer=ctx.algorithms.run(native.Centroids(input=input.layer_id)).vector(
-            "OUTPUT"
-        )
+        layer=native_centroids(ctx, NativeCentroidsInput(input=input.layer_id)).output
     )
 
 

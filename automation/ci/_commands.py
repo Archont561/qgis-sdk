@@ -100,6 +100,38 @@ def check_generated_facts1():
     )
 
 
+def check_generated_wrappers():
+    """Drift-check the example's wrappers package against the committed catalogue.
+
+    The third step of ``check_generated``: ``generate algorithms`` writes the
+    Schema-typed wrappers over ``ctx.processing.run`` (decision-87), and the
+    checkout keeps them the way it keeps the bridge manifest.
+    """
+    catalogue = (
+        ROOT / "packages/qgis-sdk-runtime/src/qgis_sdk/processing/catalogue.json"
+    )
+    reference = [
+        "pixi",
+        "run",
+        "-e",
+        "default",
+        "python",
+        "-m",
+        "qgis_sdk_tools",
+        "generate",
+        "algorithms",
+        "simple/generated/algorithms",
+        "--catalogue",
+        str(catalogue),
+        "--provider",
+        "native",
+        "--check",
+    ]
+    return status_code(
+        subprocess.run(reference, cwd=ROOT / "examples/simple", check=False).returncode
+    )
+
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 NATIVE_COMMAND = [
     "pixi",

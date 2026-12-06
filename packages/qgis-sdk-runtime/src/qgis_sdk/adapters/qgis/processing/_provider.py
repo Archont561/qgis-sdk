@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from qgis.core import QgsApplication, QgsProcessingProvider
 
@@ -15,6 +15,18 @@ from qgis_sdk.providers import Provider
 from ._algorithm import _BridgeAlgorithm
 from ._services import ProcessingServices
 
+if TYPE_CHECKING:
+    from ._service import NativeProcessing
+
+
+def _binding(provider: Provider) -> ViewBinding:
+    """The view binding a provider's bridge starts with: generation zero."""
+    return ViewBinding(
+        view_id=f"processing:{provider.id}",
+        origin="qgis://processing",
+        generation=0,
+    )
+
 
 class NativeProcessingProvider(QgsProcessingProvider):
     """A ``QgsProcessingProvider`` backed by an SDK ``Provider``.
@@ -24,9 +36,18 @@ class NativeProcessingProvider(QgsProcessingProvider):
     the scope that owns them stay the plugin's, not this adapter's.
     """
 
-    def __init__(self, provider: Provider, services: ProcessingServices) -> None:
+    def __init__(
+        self,
+        provider: Provider,
+        services: ProcessingServices,
+        processing: NativeProcessing,
+    ) -> None:
         super().__init__()
         self._provider = provider
+        #: ``ctx.processing`` for a body this bridge invokes: the registry
+        #: service the plugin registered through, so an algorithm's wrapper
+        #: calls (decision-87) reach the same run machinery.
+        self.processing = processing
         self.layers = services.layers
         #: The raster service a raster ``LayerInput`` re-opens through
         #: (TASK-87). Without one, a raster input on an algorithm refuses by
@@ -43,11 +64,7 @@ class NativeProcessingProvider(QgsProcessingProvider):
         self.authority = (
             services.authority if services.authority is not None else HostAuthority()
         )
-        self.binding = ViewBinding(
-            view_id=f"processing:{provider.id}",
-            origin="qgis://processing",
-            generation=0,
-        )
+        self.binding = _binding(provider)
 
     @property
     def provider_id(self) -> str:
@@ -78,7 +95,7 @@ class NativeProcessingProvider(QgsProcessingProvider):
 
 
 def register_provider(
-    provider: Provider, services: ProcessingServices
+    provider: Provider, services: ProcessingServices, processing: NativeProcessing
 ) -> NativeProcessingProvider:
     """Register ``provider`` with QGIS and return the adapter that owns it.
 
@@ -86,11 +103,17 @@ def register_provider(
     lists ``providers = [...]`` and lets the runtime call this (decision-42).
     The returned object is what ``QgsApplication.processingRegistry()`` now
     holds; calling ``unregister()`` on it removes every algorithm it added.
+
+    Args:
+        provider: The provider the plugin owns.
+        services: The runtime objects the bridge borrows.
+        processing: The registry service an invoked body reaches as
+            ``ctx.processing`` (decision-87).
     """
     # The registry lives inside the Processing framework, so loading it is part
     # of registering: afterwards `processing.run` works for the caller too.
     _processing()
-    bridge = NativeProcessingProvider(provider, services)
+    bridge = NativeProcessingProvider(provider, services, processing)
     if not QgsApplication.processingRegistry().addProvider(bridge):
         raise QgisSdkDeclarationError(
             f"provider {provider.id!r} is already registered with QGIS"

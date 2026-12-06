@@ -96,6 +96,7 @@ def _run_context(
     algorithms = ctx.algorithms
     project = ctx.project if add_to_project or ctx.has("project") else None
     network = ctx.network if ctx.has("network") else None
+    processing = ctx.processing if ctx.has("processing") else None
     if cancellation.is_cancelled():
         raise QgisSdkAlgorithmCancelledError(description.id)
     scope = ctx.scope.child()
@@ -104,7 +105,10 @@ def _run_context(
         cancellation=cancellation,
         scope=scope,
         services=AlgorithmServices(
-            algorithms=algorithms, project=project, network=network
+            algorithms=algorithms,
+            project=project,
+            network=network,
+            processing=processing,
         ),
     )
     return context, scope, project

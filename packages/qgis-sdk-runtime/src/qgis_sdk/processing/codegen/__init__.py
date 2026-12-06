@@ -21,10 +21,12 @@ from ._typescript import (
     module_name,
     render_package,
 )
+from ._wrappers import WRAPPER_HEADER, render_wrappers
 
 __all__ = [
     "PYTHON_TYPES",
     "TYPESCRIPT_TYPES",
+    "WRAPPER_HEADER",
     "class_name",
     "emit_python_module",
     "emit_python_package",
@@ -34,5 +36,6 @@ __all__ = [
     "module_name",
     "python_type",
     "render_package",
+    "render_wrappers",
     "typescript_type",
 ]

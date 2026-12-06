@@ -399,6 +399,57 @@ def test_the_toolbox_calls_the_function_through_the_same_context_type(
     _assert_same_context(seen, native_services)
 
 
+def _raw_escape_hatch_plugin(
+    seen: list[AlgorithmContext], reached: list[object]
+) -> QgisSdkPlugin:
+    """An owner plugin whose algorithm runs ``native:centroids`` raw."""
+
+    @algorithm(id="rawcentroids", title="Centroids through the escape hatch")
+    def raw_centroids(ctx: AlgorithmContext, input: CopyInput) -> CopyOutput:
+        seen.append(ctx)
+        # Read while the invocation's scope is open; it closes when run returns.
+        reached.append(ctx.processing)
+        return CopyOutput(
+            layer=ctx.processing.run(
+                "native:centroids", {"INPUT": input.layer_id}
+            ).vector("OUTPUT")
+        )
+
+    provider = Provider(
+        id="rawtest", title="Raw escape hatch provider", algorithms=[raw_centroids]
+    )
+    return QgisSdkPlugin(id="rawowner", title="Raw owner", providers=[provider])
+
+
+def test_an_invoked_body_reaches_the_registry_through_ctx_processing(
+    running, native_services: Services, tmp_path: Path
+) -> None:
+    """The bridge hands the body ``ctx.processing``; it runs a host algorithm raw."""
+    from qgis import processing
+    from qgis.core import QgsVectorLayer
+    from qgis_sdk.adapters.qgis.processing import NativeProcessing
+
+    seen: list[AlgorithmContext] = []
+    reached: list[object] = []
+    runtime = _runtime(native_services, _raw_escape_hatch_plugin(seen, reached))
+    runtime.start()
+    try:
+        result = processing.run(
+            "rawtest:rawcentroids",
+            {
+                "layer_id": str(native_services.dataset),
+                "OUTPUT": str(tmp_path / "raw.gpkg"),
+            },
+        )
+        assert QgsVectorLayer(result["OUTPUT"], "x", "ogr").featureCount() == 3
+    finally:
+        runtime.unload()
+
+    assert len(seen) == 1
+    assert isinstance(reached[0], NativeProcessing)
+    assert seen[0].scope.closed
+
+
 def test_the_new_kinds_become_their_processing_parameters_and_values(
     running, native_services: Services, tmp_path: Path
 ) -> None:

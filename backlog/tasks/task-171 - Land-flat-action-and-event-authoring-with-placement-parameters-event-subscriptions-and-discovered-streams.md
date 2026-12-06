@@ -42,7 +42,7 @@ Implements decision-87: the owner-proposed authoring shape - metadata-only decor
 - [x] #11 @tool is dropped from the authoring surface: the decorator, start(), declared_tools(cls) scanning and the tool entries in describe are removed, there is no tools=[...] list or captures= vocabulary, decision-54 point 3 is superseded for the capture declaration while the canvas service operations stand, examples and the scaffold lose their tool code, and a plugin that needs a draw interaction uses the canvas capture operation directly.
 - [x] #12 Every action owns an auto-derived trigger event whose id derives from the action id; a placement click dispatches the trigger through the bus instead of calling the function directly, the action is implicitly subscribed to its own trigger so the dispatcher is the single execution path for placement, declared @on subscriptions and programmatic emits, emitting the trigger from a page, console or test invokes the action the same way, the trigger carries no payload so an action with placement declares its event parameter optional while an action without placement keeps it required, an action that calls ctx.ui.show opens the window on any trigger, and the auto-derived triggers appear in describe() and the plugin description like any other event.
 - [x] #13 Schema is the unified contract base: event payloads, algorithm inputs and outputs, and jobs are Schema subclasses declared as classes of typed fields; the GIS field types convert and validate QGIS-related values into host parameters in place of the per-parameter marker aliases; existing contract models migrate onto Schema; the description and the generated TypeScript contracts are read from the Schema class rather than inferred from N parameters; decision-22 strict-request and extensible-result rules apply to Schema contracts; job submission passes the input schema instance instead of keyword arguments; and examples, the scaffold and the test suite migrate.
-- [ ] #14 ctx.processing.run(id, params) is the raw escape hatch over any registered host algorithm with dict inputs and owned outputs under decision-64 run semantics; qgis-sdk generate algorithms <path> writes the host registry algorithms as Schema-typed wrapper functions taking (ctx, input) and returning an output Schema, each calling ctx.processing.run internally and mapping Schema fields to Processing parameters and results back; the generated module is checked in and drift-checked like bridge generate; authors import and call wrappers directly inside their own algorithms; the wrappers run offscreen against the fake and the native host; and decision-64 TypedDict and TypeScript emission stays.
+- [x] #14 ctx.processing.run(id, params) is the raw escape hatch over any registered host algorithm with dict inputs and owned outputs under decision-64 run semantics; qgis-sdk generate algorithms <path> writes the host registry algorithms as Schema-typed wrapper functions taking (ctx, input) and returning an output Schema, each calling ctx.processing.run internally and mapping Schema fields to Processing parameters and results back; the generated module is checked in and drift-checked like bridge generate; authors import and call wrappers directly inside their own algorithms; the wrappers run offscreen against the fake and the native host; and decision-64 TypedDict and TypeScript emission stays.
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -71,4 +71,29 @@ and the regenerated clients and contract fingerprint stay byte-identical.
 Docs: the Next-minor migration notes gained the jobs and contract-models rows
 as table rows (prose-neutral), and the scoped-jobs page prose was trimmed back
 under its ratchet allowance (2086) after the `delay(input=...)` rewrite.
+
+AC14 (#14): the escape hatch is `Processing.run(id, params=None) -> RunResult`
+on the protocol, `NativeProcessing.run` delegating to the toolbox's algorithms,
+`FakeProcessing.run` refusing by name unless built with `algorithms=` (its
+delegator), and a `processing` capability on PluginContext/JobContext/
+AlgorithmContext/AlgorithmServices that `register_provider(..., processing=)`
+wires to the bridge; `_run_context` passes it when the context has one. The
+emitter is `processing/codegen/_wrappers` (`_blocks` + `_render`): per
+algorithm a `<Name>Input(Schema)` with GIS field types where one names the kind
+(`LayerInput`, `Metres`, `Destination`, ...) and value types elsewhere, a
+`<Name>Output(Schema)` typed with the run's answers, module-level
+`_<NAME>_PARAMS`/`_OUTPUTS` QGIS-name-to-field maps, and
+`def <provider>_<name>(ctx, input) -> output` that drops `None` fields
+(`TypedRun.params()` semantics), calls `ctx.processing.run` and reads outputs
+back with `result[name]`. Files chunk like the provider modules (`__init__.py`
++ `_<n>.py` under 300 lines, sorted `__all__`, ruff-format byte-stable).
+`qgis-sdk generate algorithms <path>` (new `generate` typer group) takes the
+algorithms package directory plus `--catalogue/--provider/--check/--qgis-prefix`
+and writes or drift-checks it; `check_generated` gained that check as its third
+step over `examples/simple/simple/generated/algorithms` against the committed
+catalogue, provider `native` (the example runs `native:centroids`; the command
+without `--provider` renders every provider). The example's `centroid_layer`
+now calls `native_centroids(ctx, NativeCentroidsInput(...))` and its conftest
+hands the fake context `processing=FakeProcessing(scope, algorithms=...)`;
+`api/python.json` regenerates (same 636 names, five new CLI entries).
 <!-- SECTION:NOTES:END -->

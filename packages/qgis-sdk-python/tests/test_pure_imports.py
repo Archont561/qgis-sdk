@@ -192,7 +192,11 @@ def test_pure_layers_only_import_the_stdlib_and_lower_pure_layers(layer: str) ->
     files = sorted(path.rglob("*.py")) if path.is_dir() else [path]
     assert files, f"Missing public pure layer: {layer}"
     for file in files:
-        for module, line in imports_in(file, layer):
+        # Resolve against the file's own package: a nested module's
+        # ``from ..sibling`` means its parent, not the layer root.
+        for module, line in imports_in(
+            file, layer, package=package_of(file, SOURCE_ROOT)
+        ):
             parts = module.split(".")
             if parts[0] == "qgis_sdk":
                 allowed = len(parts) > 1 and parts[1] in LAYER_ORDER

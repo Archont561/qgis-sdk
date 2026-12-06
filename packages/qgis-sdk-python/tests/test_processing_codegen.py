@@ -11,19 +11,26 @@ from __future__ import annotations
 
 import importlib
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import get_type_hints
 
 import pytest
+from qgis_sdk.declarations import Schema
 from qgis_sdk.models import (
     AlgorithmInfo,
     AlgorithmRun,
     Catalogue,
+    FileRef,
+    LayerInput,
+    Metres,
     OutputInfo,
     ParameterInfo,
     ProviderInfo,
+    RasterInput,
     TypedRun,
 )
+from qgis_sdk.models.errors import QgisSdkDeclarationError
 from qgis_sdk.processing import codegen
 from qgis_sdk.processing.codegen import (
     class_name,
@@ -33,8 +40,10 @@ from qgis_sdk.processing.codegen import (
     module_name,
     python_type,
     render_package,
+    render_wrappers,
     typescript_type,
 )
+from qgis_sdk.processing.types import Destination
 
 
 def _generated_python_imports_and_phase1(grass, native, p3d, qgis):
@@ -366,3 +375,152 @@ def test_python_module_of_a_provider_without_algorithms_is_still_valid() -> None
 
     compile(text, "missing.py", "exec")
     assert "REGISTRY: dict[str, type[TypedRun]] = {\n}" in text
+
+
+# --- wrappers over ctx.processing.run (decision-87) ---------------------------
+
+
+@pytest.fixture
+def generated_wrappers(tmp_path: Path) -> Path:
+    package = tmp_path / "gen_wrappers"
+    package.mkdir()
+    for name, content in render_wrappers(CATALOGUE).items():
+        (package / name).write_text(content, encoding="utf-8")
+    sys.path.insert(0, str(tmp_path))
+    try:
+        yield package
+    finally:
+        sys.path.remove(str(tmp_path))
+        for module in [m for m in sys.modules if m.startswith("gen_wrappers")]:
+            del sys.modules[module]
+
+
+def test_render_wrappers_lists_files_and_restricts_the_catalogue() -> None:
+    files = render_wrappers(CATALOGUE)
+
+    assert set(files) == {"__init__.py", "_0.py"}
+    assert files == render_wrappers(CATALOGUE)
+    only_grass = render_wrappers(CATALOGUE, ["grass"])
+    assert "native_buffer" not in only_grass["_0.py"]
+    assert "RasterInput" in only_grass["_0.py"]
+    assert only_grass["__init__.py"].count("_0 import") == 1
+
+
+def test_render_wrappers_chunks_a_catalogue_too_big_for_one_module() -> None:
+    many = Catalogue(
+        qgis_version=CATALOGUE.qgis_version,
+        providers=CATALOGUE.providers,
+        algorithms=tuple(
+            replace(BUFFER, id=f"native:buffer{index}", name=f"buffer{index}")
+            for index in range(150)
+        ),
+    )
+    files = render_wrappers(many, ["native"])
+
+    chunks = [name for name in files if name != "__init__.py"]
+    chunks.sort(key=lambda name: int(name[1:-3]))
+    assert chunks == [f"_{index}.py" for index in range(len(chunks))]
+    assert len(chunks) > 1
+    for name in chunks:
+        assert len(files[name].splitlines()) <= 300
+    assert f"from . import {', '.join(chunks[:-1])}" in files["__init__.py"] or (
+        "from . import (" in files["__init__.py"]
+    )
+    assert "native_buffer149" in files[chunks[-1]]
+
+
+class _Processing:
+    """A stand-in host: records the run and answers with scripted outputs."""
+
+    def __init__(self, outputs: dict[str, object]) -> None:
+        self.outputs = outputs
+        self.calls: list[tuple[str, dict[str, object]]] = []
+
+    def run(self, id: str, params: dict[str, object] | None = None):
+        self.calls.append((id, params or {}))
+        return dict(self.outputs)
+
+
+class _Ctx:
+    def __init__(self, processing: _Processing) -> None:
+        self.processing = processing
+
+
+def test_generated_wrappers_import_and_run_through_the_context(
+    generated_wrappers: Path,
+) -> None:
+    package = importlib.import_module("gen_wrappers")
+    chunk = importlib.import_module("gen_wrappers._0")
+
+    assert package.QGIS_VERSION == "4.2.3-Test"
+    assert package.PROVIDERS == ["3d", "grass", "native", "qgis"]
+    assert package.native_buffer is chunk.native_buffer
+    assert package.P3dTessellateInput is chunk.P3dTessellateInput
+    assert issubclass(chunk.NativeBufferInput, Schema)
+    assert issubclass(chunk.NativeBufferOutput, Schema)
+
+    processing = _Processing({"OUTPUT": "buffered"})
+    output = package.native_buffer(
+        _Ctx(processing),
+        chunk.NativeBufferInput(input="layer-1", distance=3),
+    )
+    # None-drop: only what the author supplied reaches the run.
+    assert processing.calls == [("native:buffer", {"INPUT": "layer-1", "DISTANCE": 3})]
+    assert output.output == "buffered"
+
+
+def test_generated_wrapper_fields_refuse_missing_and_default_the_rest(
+    generated_wrappers: Path,
+) -> None:
+    package = importlib.import_module("gen_wrappers")
+    chunk = importlib.import_module("gen_wrappers._0")
+
+    # A required field is required; an optional one defaults to None.
+    with pytest.raises(QgisSdkDeclarationError, match="missing field"):
+        chunk.NativeBufferInput()
+    assert chunk.NativeBufferInput(input="x").distance is None
+
+    # An algorithm without outputs still answers with a constructible schema.
+    empty = package.p3d_tessellate(
+        _Ctx(_Processing({})), chunk.P3dTessellateInput(input="l")
+    )
+    assert empty == chunk.P3dTessellateOutput()
+
+
+def test_generated_wrapper_fields_carry_the_gis_field_types(
+    generated_wrappers: Path,
+) -> None:
+    chunk = importlib.import_module("gen_wrappers._0")
+
+    hints = get_type_hints(chunk.NativeBufferInput, include_extras=True)
+    assert hints["input"] == LayerInput
+    assert hints["distance"] == (Metres | None)
+    assert hints["end_cap_style"] == (int | str | None)
+    assert hints["output"] == (Destination | None)
+    grass = get_type_hints(chunk.GrassRBufferInput, include_extras=True)
+    assert grass["input"] == RasterInput
+    assert grass["flag_z"] == (bool | None)
+    assert grass["p_2nd"] == (object | None)
+    outputs = get_type_hints(chunk.QgisBasicStatisticsForFieldsOutput)
+    assert outputs["count"] is float
+    assert outputs["output_html_file"] == FileRef
+    assert outputs["odd"] is object
+
+
+def test_generated_wrapper_sources_pass_the_pure_surface_check(
+    generated_wrappers: Path,
+) -> None:
+    import ast
+
+    for path in generated_wrappers.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        assert "Do not edit" in ast.get_docstring(tree) or "Generated" in (
+            ast.get_docstring(tree) or ""
+        )
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level == 0:
+                assert node.module.split(".")[0] in {
+                    "__future__",
+                    "qgis_sdk",
+                }, node.module
+                assert not node.module.startswith("qgis_sdk.adapters")

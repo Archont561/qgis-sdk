@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from qgis_sdk.models import RunResult
 from qgis_sdk.providers import Provider
 
 from ._provider import NativeProcessingProvider, register_provider
@@ -36,4 +37,18 @@ class NativeProcessing:
     def register_provider(self, provider: Provider) -> NativeProcessingProvider:
         """Advertise ``provider``; ``unregister()`` on the result removes it."""
         self._scope.ensure_open()
-        return register_provider(provider, self._services)
+        return register_provider(provider, self._services, processing=self)
+
+    def run(self, id: str, params: Mapping[str, object] | None = None) -> RunResult:
+        """Run any registered algorithm raw, into new owned outputs.
+
+        The escape hatch over the host registry (decision-87): dict inputs,
+        owned outputs, decision-64's run semantics, delegated to the same
+        ``NativeAlgorithms`` the typed ``ctx.algorithms`` runs through.
+
+        Args:
+            id: The ``provider:name`` id the registry knows.
+            params: The parameter mapping the algorithm takes, by QGIS name.
+        """
+        self._scope.ensure_open()
+        return self._services.algorithms.run(id, params)

@@ -140,6 +140,7 @@ class _BridgeAlgorithm(QgsProcessingAlgorithm):
                 services=AlgorithmServices(
                     algorithms=self._bridge.algorithm_service,
                     project=self._bridge.project,
+                    processing=self._bridge.processing,
                 ),
             ),
             self._description.input_type(**values),

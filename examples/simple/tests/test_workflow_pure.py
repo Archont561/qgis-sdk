@@ -206,7 +206,7 @@ def test_buffer_moves_the_map_onto_the_new_layer(fake_host: FakeHost) -> None:
 def test_centroid_runs_the_generated_request_and_the_fake_records_it(
     fake_host: FakeHost,
 ) -> None:
-    """``simple:centroid`` is ``native.Centroids`` under the hood (decision-64)."""
+    """``simple:centroid`` is the generated ``native_centroids`` wrapper (decision-87)."""
     from qgis_sdk.algorithms import invoke
     from qgis_sdk.models import AlgorithmRun
     from simple.algorithms import centroid_layer
