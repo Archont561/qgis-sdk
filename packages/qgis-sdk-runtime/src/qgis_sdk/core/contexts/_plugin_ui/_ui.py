@@ -19,6 +19,7 @@ from qgis_sdk.services import (
     Log,
     Network,
     Notifications,
+    Processing,
     Project,
     Rasters,
     Settings,
@@ -214,17 +215,19 @@ class UiContext(Context):
 class AlgorithmServices:
     """Everything one invocation is handed that is not the runner's own state.
 
-    ``algorithms`` is always supplied; ``project`` and ``network`` are the two
-    capabilities a host may not have, so they default to ``None`` - absent, not
-    empty - and the context refuses them by name rather than handing a body a
-    service that could not work (decision-39).
+    ``algorithms`` is always supplied; ``project``, ``network`` and
+    ``processing`` are the capabilities a host may not have, so they default
+    to ``None`` - absent, not empty - and the context refuses them by name
+    rather than handing a body a service that could not work (decision-39).
 
     Attributes:
         algorithms: How the body runs its Processing work.
         project: The project it adds results to, when the host has one.
         network: HTTP for a body that fetches, when the host has one.
+        processing: The registry ``ctx.processing.run`` reaches raw.
     """
 
     algorithms: Algorithms
     project: Project | None = None
     network: Network | None = None
+    processing: Processing | None = None

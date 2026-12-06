@@ -17,6 +17,7 @@ from qgis_sdk.core import (
     WorkerContext,
 )
 from qgis_sdk.models import QgisSdkScopeClosedError, QgisSdkUnsupportedCapabilityError
+from qgis_sdk.testing import FakeProcessing
 
 
 @dataclass
@@ -87,6 +88,34 @@ def test_a_provided_capability_is_the_very_instance_the_host_passed() -> None:
     with pytest.raises(QgisSdkUnsupportedCapabilityError) as caught:
         _ = context.network
     assert caught.value.capability == "network"
+
+
+def test_a_job_context_carries_processing_when_the_host_handed_one() -> None:
+    scope = ResourceScope()
+    processing = FakeProcessing(scope)
+    context = JobContext(
+        progress=RecordingProgress(),
+        cancellation=ControlledCancellation(),
+        scope=scope,
+        services=JobServices(processing=processing),
+    )
+
+    assert context.processing is processing
+    assert context.has("processing") is True
+    assert context.capabilities == frozenset({"processing"})
+
+
+def test_a_job_context_without_processing_refuses_it_by_name() -> None:
+    context = JobContext(
+        progress=RecordingProgress(),
+        cancellation=ControlledCancellation(),
+        scope=ResourceScope(),
+    )
+
+    assert context.has("processing") is False
+    with pytest.raises(QgisSdkUnsupportedCapabilityError) as caught:
+        _ = context.processing
+    assert caught.value.capability == "processing"
 
 
 def test_capabilities_lists_what_the_host_provided() -> None:

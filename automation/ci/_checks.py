@@ -14,6 +14,7 @@ from ._commands import (
     ROOT,
     annotation,
     check_generated_facts1,
+    check_generated_wrappers,
     lts_command,
     run_logged,
     status_code,
@@ -136,7 +137,10 @@ def check_generated() -> int:
             "::error title=generated client is stale::Run `python packages/qgis-sdk-python/scripts/generate_bridge_clients.py` and commit the result."
         )
         return 1
-    return check_generated_facts1()
+    code = check_generated_facts1()
+    if code:
+        return code
+    return check_generated_wrappers()
 
 
 FEATURE_DIRECTORIES = ("packages/qgis-sdk-python/tests/features",)

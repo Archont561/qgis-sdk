@@ -13,6 +13,7 @@ from qgis_sdk_tools._commands._app import app
 # isort: off
 from qgis_sdk_tools._commands import _new  # noqa: F401
 from qgis_sdk_tools._commands import _bridge  # noqa: F401
+from qgis_sdk_tools._commands import _generate  # noqa: F401
 from qgis_sdk_tools._commands import _processing  # noqa: F401
 from qgis_sdk_tools._commands import _check  # noqa: F401
 from qgis_sdk_tools._commands import _build  # noqa: F401

@@ -28,6 +28,11 @@ processing_app = typer.Typer(
     help="Generate the typed Processing catalogue of a project's QGIS.",
 )
 app.add_typer(processing_app, name="processing")
+generate_app = typer.Typer(
+    add_completion=False,
+    help="Generate checked-in SDK surfaces: Schema-typed algorithm wrappers.",
+)
+app.add_typer(generate_app, name="generate")
 
 
 @app.callback()

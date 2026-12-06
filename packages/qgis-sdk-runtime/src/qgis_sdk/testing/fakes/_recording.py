@@ -6,11 +6,12 @@ test asserts on the record rather than on a screenshot or a log file.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from qgis_sdk.core import ResourceScope
 from qgis_sdk.declarations import QgisSdkDeclarationError
+from qgis_sdk.models import QgisSdkUnsupportedCapabilityError, RunResult
 from qgis_sdk.services import (
     LogBase,
     LogRecord,
@@ -20,6 +21,8 @@ from qgis_sdk.services import (
 
 if TYPE_CHECKING:
     from qgis_sdk.providers import Provider
+
+    from ._algorithms import FakeAlgorithms
 
 __all__ = [
     "FakeProcessing",
@@ -122,22 +125,31 @@ class FakeProviderRegistration:
 class FakeProcessing:
     """A ``Processing`` registry that records what a host would advertise.
 
-    It holds no toolbox, so it proves only the contract ``PluginRuntime``
-    relies on: ``register_provider`` records the provider under its id,
-    refuses a second registration of the same id by name - the way the QGIS
-    registry refuses a duplicate provider - and ``unregister`` on the returned
-    registration removes it again. ``registered`` is the ids currently held,
-    in registration order; ``events`` is the full history a test can assert
-    ordering against.
+    ``register_provider`` records the provider under its id, refuses a second
+    registration of the same id by name - the way the QGIS registry refuses a
+    duplicate provider - and ``unregister`` on the returned registration
+    removes it again. ``registered`` is the ids currently held, in registration
+    order; ``events`` is the full history a test can assert ordering against.
+
+    ``run`` is the raw escape hatch (decision-87) and answers from the
+    ``algorithms`` collaborator the fake is built with - the same
+    :class:`FakeAlgorithms` a test scripts outputs on - so a wrapper or a body
+    calling ``ctx.processing.run`` records its run there. Without that
+    collaborator the registry holds no toolbox and ``run`` refuses by name.
     """
 
-    def __init__(self, scope: ResourceScope) -> None:
+    def __init__(
+        self, scope: ResourceScope, algorithms: FakeAlgorithms | None = None
+    ) -> None:
         """Build the registry over one scope.
 
         Args:
             scope: The resource scope the fake belongs to.
+            algorithms: The toolbox ``run`` answers through, or ``None`` when
+                the test only registers providers.
         """
         self._scope = scope
+        self._algorithms = algorithms
         self._live: dict[str, FakeProviderRegistration] = {}
         self.events: list[tuple[str, str]] = []
 
@@ -169,6 +181,26 @@ class FakeProcessing:
         self._live[provider.id] = registration
         self.events.append(("register", provider.id))
         return registration
+
+    def run(self, id: str, params: Mapping[str, object] | None = None) -> RunResult:
+        """Run one algorithm through the toolbox this fake was built with.
+
+        Args:
+            id: The ``provider:name`` id to run.
+            params: The parameter mapping the algorithm takes, by QGIS name.
+
+        Raises:
+            QgisSdkUnsupportedCapabilityError: The fake was built without an
+                ``algorithms`` collaborator, so it holds no toolbox to run.
+        """
+        self._scope.ensure_open()
+        if self._algorithms is None:
+            raise QgisSdkUnsupportedCapabilityError(
+                "processing",
+                "this FakeProcessing was built without an algorithms toolbox; "
+                "pass algorithms=FakeAlgorithms(...) to give run one",
+            )
+        return self._algorithms.run(id, params)
 
     def _remove(self, provider_id: str, registration: FakeProviderRegistration) -> None:
         if self._live.get(provider_id) is registration:

@@ -11,6 +11,7 @@ from qgis_sdk.services import (
     Algorithms,
     Cancellation,
     Network,
+    Processing,
     Progress,
     Project,
     Workers,
@@ -30,7 +31,9 @@ class AlgorithmContext(Context):
     ``PluginContext``: no ``iface``, no dialogs, no GUI notifications - only
     what one execution legitimately needs. ``project`` is a capability so an
     algorithm that composes another through ``invoke`` can still add the
-    result to the project when its host has one; ``network`` likewise.
+    result to the project when its host has one; ``network`` likewise, and
+    ``processing`` is the registry the body reaches raw through
+    ``ctx.processing.run`` (decision-87).
 
     Args:
         progress: The sink the body reports through.
@@ -41,6 +44,7 @@ class AlgorithmContext(Context):
 
     __slots__ = (
         "_network",
+        "_processing",
         "_project",
         "algorithms",
         "cancellation",
@@ -48,7 +52,7 @@ class AlgorithmContext(Context):
         "scope",
     )
 
-    _capability_names = ("project", "network")
+    _capability_names = ("project", "network", "processing")
 
     progress: Progress
     cancellation: Cancellation
@@ -56,6 +60,7 @@ class AlgorithmContext(Context):
     algorithms: Algorithms
     project: Capability[Project] = Capability()
     network: Capability[Network] = Capability()
+    processing: Capability[Processing] = Capability()
 
     def __init__(
         self,
@@ -168,12 +173,14 @@ class JobServices:
         network: HTTP, under the host's grants.
         algorithms: Runs through the host's Processing.
         project: The project the attempt adds its results to.
+        processing: The registry ``ctx.processing.run`` reaches raw.
     """
 
     workers: Workers | None = None
     network: Network | None = None
     algorithms: Algorithms | None = None
     project: Project | None = None
+    processing: Processing | None = None
 
 
 class JobContext(Context):
@@ -185,9 +192,9 @@ class JobContext(Context):
     is the attempt's own: it closes when the attempt settles or the plugin
     unloads, not when the owning view is disposed, because closing it under a
     worker that has not acknowledged cancellation would be exactly the
-    teardown decision-21 forbids. ``workers``, ``network``, ``algorithms`` and
-    ``project`` are capabilities: ``await ctx.workers.offload(work)`` on a host
-    without a pool fails by name, and so does ``invoke(buffer, ctx, input)`` on
+    teardown decision-21 forbids. ``workers``, ``network``, ``algorithms``,
+    ``project`` and ``processing`` are capabilities: ``await ctx.workers.offload(work)``
+    on a host without a pool fails by name, and so does ``invoke(buffer, ctx, input)`` on
     a host without Processing (decision-42).
 
     Args:
@@ -200,6 +207,7 @@ class JobContext(Context):
     __slots__ = (
         "_algorithms",
         "_network",
+        "_processing",
         "_project",
         "_workers",
         "cancellation",
@@ -207,7 +215,7 @@ class JobContext(Context):
         "scope",
     )
 
-    _capability_names = ("workers", "network", "algorithms", "project")
+    _capability_names = ("workers", "network", "algorithms", "project", "processing")
 
     progress: Progress
     cancellation: Cancellation
@@ -216,6 +224,7 @@ class JobContext(Context):
     network: Capability[Network] = Capability()
     algorithms: Capability[Algorithms] = Capability()
     project: Capability[Project] = Capability()
+    processing: Capability[Processing] = Capability()
 
     def __init__(
         self,

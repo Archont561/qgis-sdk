@@ -27,6 +27,7 @@ from qgis_sdk.core import (
 )
 from qgis_sdk.declarations import Metadata, QgisSdkDeclarationError, Schema, describe
 from qgis_sdk.models import (
+    AlgorithmRun,
     BufferRequest,
     CanvasExtent,
     CentroidRequest,
@@ -53,6 +54,7 @@ from qgis_sdk.testing import (
     FakeAlgorithms,
     FakeAlgorithmSetup,
     FakeLayers,
+    FakeProcessing,
     FakeProject,
     FakeRasters,
     RecordingNotifications,
@@ -595,6 +597,36 @@ def test_invoke_runs_from_an_algorithm_context_for_composition() -> None:
     assert project.layer_ids() == (output.layer.id,)
     assert inner_contexts[0].scope.closed
     assert algorithms.requests == [CentroidRequest(layer_id="layer-1")]
+
+
+def test_an_invoked_body_reaches_the_processing_escape_hatch() -> None:
+    """``ctx.processing.run`` inside a body answers from the host's registry."""
+    algorithms, layers, project, scope = _declared()
+    processing = FakeProcessing(scope, algorithms=algorithms)
+    algorithms.script_run("native:centroids", {"OUTPUT": Path("centroid.gpkg")})
+    source = layers.open_vector(Path("source.gpkg"))
+    context = PluginContext(
+        RecordingNotifications(scope),
+        scope,
+        PluginServices(algorithms=algorithms, project=project, processing=processing),
+    )
+    seen: list[object] = []
+
+    @algorithm
+    def raw(ctx: AlgorithmContext, input: CentroidInput) -> CentroidOutput:
+        # Read while the invocation's scope is open; it closes when invoke returns.
+        seen.append(ctx.processing)
+        return CentroidOutput(
+            layer=ctx.processing.run(
+                "native:centroids", {"INPUT": input.layer_id}
+            ).vector("OUTPUT")
+        )
+
+    output = invoke(raw, context, CentroidInput(layer_id=source.id))
+
+    assert seen == [processing]
+    assert output.layer.name == "centroid"
+    assert algorithms.runs == [AlgorithmRun("native:centroids", {"INPUT": source.id})]
 
 
 def test_a_job_context_without_processing_refuses_by_name() -> None:

@@ -206,7 +206,7 @@ def test_the_workflow_class_refuses_an_unknown_layer_and_a_silent_overwrite(
 def test_centroid_runs_the_generated_request_against_real_processing(
     desktop: Any,
 ) -> None:
-    """``native.Centroids`` reaches ``native:centroids`` and the plugin owns the output."""
+    """The generated ``native_centroids`` wrapper reaches ``native:centroids``."""
     from qgis_sdk.algorithms import invoke
     from simple.algorithms import centroid_layer
 
