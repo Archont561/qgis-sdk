@@ -2,10 +2,10 @@
 id: TASK-174
 title: >-
   Provide scope-owned Qt signal connection and periodic timer helpers
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-14T09:04:09Z'
-updated_date: '2026-12-14 09:04'
+updated_date: '2026-12-14 10:07'
 labels: []
 references:
   - 'https://github.com/Archont561/qgis-sdk/issues/242'
@@ -41,8 +41,8 @@ placement are open to SDK design.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Two public, host-appropriate helpers exist under an explicit `ResourceScope`: one connecting a native Qt signal to a callback, one starting a periodic timer with a callback; both are reachable from plugin code as SDK API, stop or disconnect on scope closure, and live outside runtime-independent core APIs - `qgis_sdk.core` keeps no Qt dependency, the pure-layer import guard keeps passing, and the exact API and placement are recorded as SDK design.
-- [ ] #2 Setup is failure-safe: registering on an already-closed scope refuses by name with `QgisSdkScopeClosedError`, a connection or timer that fails to attach leaves nothing behind, a scope closed mid-setup still ends with no live connection or running timer, and cleanup is idempotent - a repeated close or a disconnect of an already-dead connection neither raises nor double-frees.
-- [ ] #3 Teardown survives Qt reality: a deleted sender (destroyed native object) does not crash cleanup, the helper holds the connection or timer for the scope's lifetime only and never runs a callback after the scope closed, and the helpers do not absorb application-specific observation gating, in-flight callback synchronization or session finalization - those stay explicit beside the helper.
-- [ ] #4 Tests cover partial initialization, normal closure, repeated closure and native Qt object destruction against the offscreen host; the QGIS-free fake either stands in for the helpers or refuses them by name; guides or the scaffold show the pattern where an author would otherwise hand-roll `scope.on_close` teardown, and in-tree bespoke uses are reviewed, adopting the helper only where it does not replace explicit synchronization.
+- [x] #1 Two public, host-appropriate helpers exist under an explicit `ResourceScope`: one connecting a native Qt signal to a callback, one starting a periodic timer with a callback; both are reachable from plugin code as SDK API, stop or disconnect on scope closure, and live outside runtime-independent core APIs - `qgis_sdk.core` keeps no Qt dependency, the pure-layer import guard keeps passing, and the exact API and placement are recorded as SDK design.
+- [x] #2 Setup is failure-safe: registering on an already-closed scope refuses by name with `QgisSdkScopeClosedError`, a connection or timer that fails to attach leaves nothing behind, a scope closed mid-setup still ends with no live connection or running timer, and cleanup is idempotent - a repeated close or a disconnect of an already-dead connection neither raises nor double-frees.
+- [x] #3 Teardown survives Qt reality: a deleted sender (destroyed native object) does not crash cleanup, the helper holds the connection or timer for the scope's lifetime only and never runs a callback after the scope closed, and the helpers do not absorb application-specific observation gating, in-flight callback synchronization or session finalization - those stay explicit beside the helper.
+- [x] #4 Tests cover partial initialization, normal closure, repeated closure and native Qt object destruction against the offscreen host; the QGIS-free fake either stands in for the helpers or refuses them by name; guides or the scaffold show the pattern where an author would otherwise hand-roll `scope.on_close` teardown, and in-tree bespoke uses are reviewed, adopting the helper only where it does not replace explicit synchronization.
 <!-- AC:END -->

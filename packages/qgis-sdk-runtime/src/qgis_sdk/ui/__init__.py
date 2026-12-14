@@ -6,7 +6,9 @@ form-field rules that back the 0.5 declared forms stay in
 still use them. The catalogue - the input components, the buttons, the
 containers, the feedback components, ``Custom`` and ``Form`` - lives in the
 sibling modules and imports Qt only when mounted; ``ui_snapshot`` reads a
-tree built either way.
+tree built either way. The scope-owned observation helpers in
+:mod:`qgis_sdk.ui.observations` reach Qt the same way - by name, when they
+are called.
 """
 
 from .actions import ActionCall, ViewActions
@@ -43,6 +45,7 @@ from .form_fields import (
     form_fields,
     schema_fields,
 )
+from .observations import PeriodicTimer, SignalConnection, connect, every
 from .snapshot import canonical_json, snapshot_names, surface_snapshot, ui_snapshot
 from .streams import StreamEvent, ViewStreams, ViewSubscription
 from .surfaces import (
@@ -87,9 +90,11 @@ __all__ = [
     "Number",
     "Option",
     "Panel",
+    "PeriodicTimer",
     "ResultTable",
     "Row",
     "RunsJobs",
+    "SignalConnection",
     "StreamEvent",
     "SubscribesStreams",
     "Surface",
@@ -104,7 +109,9 @@ __all__ = [
     "canonical_json",
     "coerce_value",
     "coerce_values",
+    "connect",
     "describe_surface",
+    "every",
     "form_fields",
     "input_for",
     "is_dock",
