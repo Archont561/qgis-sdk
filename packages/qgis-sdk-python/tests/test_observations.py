@@ -193,6 +193,23 @@ def test_every_refuses_a_bad_interval_before_starting(
     assert recorded == []
 
 
+def test_stop_survives_a_backend_already_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class GoneBackend:
+        def stop(self) -> None:
+            raise RuntimeError("already gone")
+
+    monkeypatch.setattr(
+        observations,
+        "_start_backend",
+        lambda interval_ms, callback: GoneBackend(),
+    )
+    timer = every(ResourceScope(), 50, lambda: None)
+    timer.stop()  # the native timer is already gone; the stop stays quiet
+    timer.stop()  # and a second call never reaches the backend
+
+
 def test_every_leaves_nothing_when_the_backend_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
