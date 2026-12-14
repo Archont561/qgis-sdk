@@ -60,6 +60,7 @@ export const PAGE_KINDS: Readonly<Record<string, Kind>> = {
 	"python/desktop-host-host-and-the-project-manifest": "explanation",
 	"python/forms-an-actions-inputs-as-a-window": "how-to",
 	"python/desktop-bindings-and-native-surfaces": "explanation",
+	"python/scope-owned-observations-connect-and-every": "how-to",
 	"python/processing-algorithms-and-safe-outputs": "how-to",
 	"python/features-expressions-and-editing": "how-to",
 	"python/the-map-canvas": "how-to",

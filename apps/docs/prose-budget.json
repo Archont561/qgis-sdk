@@ -164,7 +164,7 @@
 			"words": 321
 		},
 		"python/index.mdx": {
-			"words": 471
+			"words": 468
 		},
 		"python/installation.mdx": {
 			"words": 346
@@ -251,6 +251,9 @@
 		},
 		"python/running-tests-qgis-sdk-test.mdx": {
 			"words": 495
+		},
+		"python/scope-owned-observations-connect-and-every.mdx": {
+			"words": 359
 		},
 		"python/scoped-jobs.mdx": {
 			"words": 2086,

@@ -20,7 +20,6 @@ and prefix.dev) published beside the bridge `@archont561/qgis-sdk` `0.8.0`
 Python release page carries no files because its artifact upload failed - the
 records are in
 [doc-14](doc-14%20-%20Workspace-development-qualification-harnesses-and-evidence.md).
-The previous pair was `0.10.0` + `0.7.0`.
 
 Companion guides: [doc-13](doc-13%20-%20qgis-sdk-TypeScript-package-guide.md)
 (TypeScript bridge) and [doc-14](doc-14%20-%20Workspace-development-qualification-harnesses-and-evidence.md)
@@ -198,7 +197,7 @@ and carries no promise.
 | `qgis_sdk.server` | stable | 15 | 0 |
 | `qgis_sdk.services` | stable | 47 | 0 |
 | `qgis_sdk.testing` | stable | 40 | 0 |
-| `qgis_sdk.ui` | stable | 58 | 0 |
+| `qgis_sdk.ui` | stable | 62 | 0 |
 <!-- stability:end -->
 
 A name on its way out keeps a window: `@deprecated(since=, removal=, use=)` names
@@ -1491,6 +1490,58 @@ minted for another view, a read ref asked to write or an expired grant is refuse
 (`QgisSdkUnknownHandleError`, `QgisSdkGrantRefusedError`, ...), and closing the
 plugin's scope revokes what it minted. `qgis_sdk.testing.FakeFiles(scope)` is the
 same class over a private authority, with `granted` listing its live refs.
+
+## Scope-owned observations: `connect` and `every`
+
+`@on` wires what a surface declares; a plugin that watches a *native* host
+object - the canvas, a layer, a `QAction` the host owns - still connected by
+hand and remembered to tear down. `qgis_sdk.ui.observations` owns that
+teardown under an explicit scope (issue #242): two helpers, one scope, no
+live connection or timer once it closes.
+
+```python
+from qgis_sdk.ui import connect, every
+
+def watch(canvas, layer, scope) -> None:
+    # an action's plugin scope, or the view's ctx.scope - chosen explicitly
+    connect(scope, canvas.extentsChanged, redraw_legend)
+    connect(scope, layer.styleChanged, reload_style)
+    every(scope, 500, poll_selection, name="selection.poll")
+    # scope.close() - or the view closing - disconnects and stops both
+```
+
+**`connect(scope, signal, slot)`** attaches one slot to one signal for the
+scope's lifetime. The slot receives whatever the signal emits, adapted the
+way `@on` wires a widget: no parameter receives nothing. It returns a
+connection whose `disconnect()` is idempotent, and so is the scope's cleanup:
+a repeat close, an early disconnect, and a sender Qt already deleted never
+raise - the dead-sender `TypeError`/`RuntimeError` is swallowed the way
+surface wiring swallows it. A closed scope refuses by name
+(`QgisSdkScopeClosedError`) before anything attaches, and a scope that
+closes while the signal is connecting drops the connection again before the
+error propagates, so a failed setup leaves nothing live.
+
+**`every(scope, interval_ms, callback, *, name=...)`** starts a periodic tick
+on the event loop of the thread that starts it - the GUI thread under QGIS -
+and returns a `PeriodicTimer` (`name`, `interval_ms`, `running`, `stop()`),
+shaped like the runtime's `NamedLoop` (decision-69) so a loop registry can
+hold it. Closing the scope stops it; so does an early `stop()`, and the
+second stop never raises. A non-positive interval is refused with
+`QgisSdkUiError` before anything starts.
+
+**QGIS-free runs.** `connect` is duck-typed: a test's fake signal - any
+object with `connect` and `disconnect` - drives it with no Qt in sight.
+`every` reaches Qt by name when it is called, the edge `qgis_sdk.ui.components`
+uses for the native catalogue, so importing the module stays QGIS-free;
+without Qt, or with Qt but no event loop, it refuses by name with
+`QgisSdkUnsupportedCapabilityError("observations", ...)`.
+
+**What the helpers do not own.** Gating an observation behind application
+state, synchronising a callback that is still running with teardown, and
+deciding when a session finalises stay explicit in the author's code - the
+helpers own the connection and the timer, nothing else. The thread-affine
+`StreamPump` of the reference surfaces keeps its hand-built loop for exactly
+those reasons.
 
 ## Processing algorithms and safe outputs
 
